@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Icon } from "@/components/ui/icon";
 import { toggleRoleAction } from "@/features/roles/actions";
 import { RoleForm } from "@/features/roles/components/role-form";
@@ -39,10 +41,10 @@ export default async function SettingsPage() {
           <h1>Configuración</h1>
           <p>Personaliza la agrupación sin alterar el historial de eventos.</p>
         </div>
+        <Link className="secondary-button" href="#nuevo-registro">Crear rol</Link>
       </section>
 
       <div className="directory-layout">
-        <article className="content-card"><RoleForm /></article>
         <section className="content-card directory-results" aria-labelledby="role-list-title">
           <div className="section-heading">
             <div><span className="eyebrow">Agrupación</span><h2 id="role-list-title">Roles</h2></div>
@@ -66,6 +68,7 @@ export default async function SettingsPage() {
             ))}
           </div>
         </section>
+        <article className="content-card directory-create" id="nuevo-registro"><RoleForm /></article>
       </div>
     </div>
   );

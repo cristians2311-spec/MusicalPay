@@ -31,17 +31,11 @@ function NavigationLink({ item }: { item: NavigationItem }) {
   );
 }
 
-export function DesktopNavigation() {
+export function DesktopNavigation({ secondary = false }: { secondary?: boolean }) {
   return (
-    <nav className="desktop-navigation" aria-label="Navegación principal">
+    <nav className={`desktop-navigation${secondary ? " desktop-navigation--secondary" : ""}`} aria-label={secondary ? "Administración" : "Navegación principal"}>
       <div className="desktop-navigation__group">
-        {primaryNavigationItems.map((item) => (
-          <NavigationLink item={item} key={item.href} />
-        ))}
-      </div>
-      <span className="desktop-navigation__label">Administración</span>
-      <div className="desktop-navigation__group">
-        {secondaryNavigationItems.map((item) => (
+        {(secondary ? secondaryNavigationItems : primaryNavigationItems).map((item) => (
           <NavigationLink item={item} key={item.href} />
         ))}
       </div>
@@ -60,7 +54,7 @@ export function MobileNavigation() {
       ))}
       <Link
         className="nav-link"
-        data-active={moreActive}
+        data-active={moreActive || pathname === "/mas"}
         href="/mas"
         aria-current={moreActive || pathname === "/mas" ? "page" : undefined}
       >

@@ -1,0 +1,260 @@
+.quote-document-page {
+  display: grid;
+  gap: 20px;
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.document-actions .action-message {
+  width: 100%;
+}
+
+.quote-document {
+  padding: clamp(32px, 6vw, 68px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.quote-document__header,
+.quote-document__header > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.quote-document__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.quote-document__header img {
+  object-fit: contain;
+  border-radius: 14px;
+  background: #111214;
+}
+
+.quote-document h1,
+.quote-document h2,
+.quote-document h3,
+.quote-document p {
+  margin: 0;
+}
+
+.quote-document__header h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 3.35rem);
+  line-height: 0.95;
+}
+
+.quote-document__header span,
+.quote-document__intro span,
+.quote-document__facts span,
+.quote-document__options article > div > span {
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.quote-document__intro {
+  margin: 42px 0 30px;
+}
+
+.quote-document__intro h2 {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.65rem);
+  line-height: 1.05;
+}
+
+.quote-document__facts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-block: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+
+.quote-document__facts div {
+  display: grid;
+  gap: 7px;
+  min-height: 82px;
+  align-content: center;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 78%);
+}
+
+.quote-document__facts strong {
+  font-size: 1.06rem;
+  line-height: 1.3;
+}
+
+.quote-document__facts .quote-document__fact--primary {
+  background: var(--ink);
+  color: white;
+}
+
+.quote-document__facts .quote-document__fact--primary span {
+  color: var(--accent-soft);
+}
+
+.quote-document__facts .quote-document__fact--primary strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+}
+
+.quote-document__options,
+.quote-document__conditions {
+  margin-top: 34px;
+}
+
+.quote-document__options > h2,
+.quote-document__conditions h2 {
+  margin-bottom: 18px;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.5vw, 2.25rem);
+}
+
+.quote-document__options article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px 28px;
+  align-items: center;
+  padding: 24px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: white;
+  box-shadow: none;
+}
+
+.quote-document__options article + article {
+  margin-top: 12px;
+}
+
+.quote-document__option-copy {
+  display: grid;
+  gap: 7px;
+}
+
+.quote-document__option-copy h3 {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+}
+
+.quote-document__option-copy p,
+.quote-document__price small,
+.quote-document__option-conditions {
+  color: var(--ink-soft);
+}
+
+.quote-document__price {
+  display: grid;
+  gap: 3px;
+  min-width: 190px;
+  justify-items: end;
+  text-align: right;
+}
+
+.quote-document__price > span {
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.quote-document__price strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4vw, 2.65rem);
+  line-height: 1;
+}
+
+.quote-document__option-conditions {
+  grid-column: 1 / -1;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  line-height: 1.6;
+}
+
+.quote-document__options--single article {
+  min-height: 170px;
+  padding: 30px;
+  background: var(--paper);
+}
+
+.quote-document__options--single .quote-document__option-copy h3 {
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+}
+
+.quote-document footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 46px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+@media print {
+  .app-sidebar,
+  .app-header,
+  .bottom-navigation,
+  .document-actions {
+    display: none !important;
+  }
+
+  .app-stage {
+    margin: 0;
+  }
+
+  .app-main {
+    padding: 0;
+  }
+
+  .quote-document {
+    border: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .document-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .document-actions > .text-link, .document-actions .action-message { grid-column: 1 / -1; }
+  .document-actions > .text-link { padding-block: 8px; }
+  .document-actions button { width: 100%; padding-inline: 8px; }
+  .quote-document { padding: 24px 16px; border-radius: 16px; }
+  .quote-document__header { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .quote-document__header > div { align-items: center; gap: 12px; min-width: 0; }
+  .quote-document__header img { width: 56px; height: 56px; flex-shrink: 0; }
+  .quote-document__header h1 { font-size: 1.7rem; line-height: 1.2; }
+  .quote-document__header span { font-size: .65rem; letter-spacing: 0; }
+  .quote-document__header > strong { font-size: .8rem; }
+  .quote-document__intro { margin-block: 24px; }
+  .quote-document__intro h2 { font-size: 1.6rem; overflow-wrap: anywhere; }
+  .quote-document__facts { grid-template-columns: 1fr; padding: 8px; }
+  .quote-document__facts div { min-height: 64px; padding: 12px; }
+  .quote-document__facts .quote-document__fact--primary strong { font-size: 1.4rem; }
+  .quote-document__options article, .quote-document__options--single article { grid-template-columns: 1fr; min-height: 0; padding: 18px; }
+  .quote-document__price { min-width: 0; justify-items: start; text-align: left; }
+  .quote-document__price strong { font-size: 2rem; }
+  .quote-document footer { flex-direction: column; gap: 12px; }
+}
+@media print { .app-subnav, .mobile-navigation, .skip-link { display: none !important; } .app-content { padding: 0; } }

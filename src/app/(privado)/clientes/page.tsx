@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Icon } from "@/components/ui/icon";
 import { toggleClientArchiveAction } from "@/features/clients/actions";
 import { ClientForm } from "@/features/clients/components/client-form";
@@ -57,10 +59,10 @@ export default async function ClientsPage({
           <h1>Clientes</h1>
           <p>Contactos listos para cotizar, reservar y consultar saldos.</p>
         </div>
+        <Link className="secondary-button" href="#nuevo-registro">Agregar cliente</Link>
       </section>
 
       <div className="directory-layout">
-        <article className="content-card"><ClientForm /></article>
         <section className="content-card directory-results" aria-labelledby="client-list-title">
           <div className="section-heading">
             <div><span className="eyebrow">Directorio</span><h2 id="client-list-title">{estado === "archivados" ? "Archivados" : "Clientes activos"}</h2></div>
@@ -105,6 +107,7 @@ export default async function ClientsPage({
             </div>
           )}
         </section>
+        <article className="content-card directory-create" id="nuevo-registro"><ClientForm /></article>
       </div>
     </div>
   );

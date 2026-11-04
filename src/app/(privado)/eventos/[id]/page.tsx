@@ -37,7 +37,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
   const expenseTotal = (expenses ?? []).reduce((sum, expense) => sum + (expense.actual_amount_cop ?? 0), 0);
   const address = optionalDisplayText(event.address);
   return (
-    <div className="page-stack">
+    <div className="page-stack event-detail">
       {query.error === "nomina" ? <p className="action-message action-message--error" role="alert">Revisa la nómina: asigna todos los integrantes presupuestados antes de marcar el evento como realizado.</p> : null}
       <section className="page-heading"><div><span className="eyebrow">EV-{String(event.event_number).padStart(4, "0")}</span><h1>{event.occasion}</h1><p>{client?.name ?? "Cliente"} · {event.event_date} · {event.venue}</p></div><Link className="text-link" href="/eventos">Volver</Link></section>
       <article className="content-card"><div className="section-heading"><div><span className="eyebrow">Acuerdo</span><h2>{formatCop(event.agreed_price_cop)}</h2></div></div><p>{event.half_tanda_units / 2} tanda(s){event.starts_at ? ` · ${new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Bogota" }).format(new Date(event.starts_at))}` : ""}{address ? ` · ${address}` : ""}</p></article>

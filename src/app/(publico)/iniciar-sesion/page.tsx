@@ -13,8 +13,8 @@ export default function LoginPage() {
         <div className="login-panel__inner">
           <Brand />
           <div className="login-panel__copy">
-            <span className="eyebrow">Acceso privado</span>
-            <h2>Bienvenido de nuevo</h2>
+            <span className="login-private">Acceso privado</span>
+            <h1>Bienvenido de nuevo</h1>
             <p>Ingresa con la cuenta de Google autorizada para administrar la agrupación.</p>
           </div>
           <LoginForm configured={hasSupabaseConfig()} />

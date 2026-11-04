@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Icon } from "@/components/ui/icon";
 import { toggleMemberArchiveAction } from "@/features/members/actions";
 import { MemberForm } from "@/features/members/components/member-form";
@@ -94,12 +96,10 @@ export default async function MusiciansPage({
           <h1>Músicos</h1>
           <p>Organiza las personas disponibles y los roles que pueden cubrir.</p>
         </div>
+        <Link className="secondary-button" href="#nuevo-registro">Agregar músico</Link>
       </section>
 
       <div className="directory-layout">
-        <article className="content-card">
-          <MemberForm roles={roles} />
-        </article>
         <section className="content-card directory-results" aria-labelledby="member-list-title">
           <div className="section-heading">
             <div>
@@ -169,6 +169,9 @@ export default async function MusiciansPage({
             </div>
           )}
         </section>
+        <article className="content-card directory-create" id="nuevo-registro">
+          <MemberForm roles={roles} />
+        </article>
       </div>
     </div>
   );

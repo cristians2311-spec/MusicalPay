@@ -16,7 +16,7 @@ export const primaryNavigationItems: NavigationItem[] = [
 export const secondaryNavigationItems: NavigationItem[] = [
   { href: "/cobros", label: "Cobros", icon: "coins" },
   { href: "/clientes", label: "Clientes", icon: "users" },
-  { href: "/musicos", label: "Músicos", icon: "wallet" },
+  { href: "/musicos", label: "Músicos", icon: "music" },
   { href: "/estadisticas", label: "Estadísticas", icon: "chart" },
   { href: "/configuracion", label: "Configuración", icon: "settings" },
 ];

@@ -6,7 +6,7 @@ import { BudgetSummary } from "./budget-summary";
 export async function QuoteBudgetDetails({ revisionId, bandId, quoteId, canAccept }: { revisionId: number; bandId: number; quoteId: number; canAccept: boolean }) {
   const options = await getRevisionBudget(revisionId, bandId);
   const presentation = getQuotePresentationLabels(options.length);
-  return <section className="option-stack">{options.map((option) => <article className="form-panel" key={option.id}>
+  return <section className="option-stack quote-proposals">{options.map((option) => <article className="form-panel" key={option.id}>
     <div className="section-heading"><div><span className="eyebrow">{presentation.showOptionNumber ? `Opción ${option.number}` : "Propuesta"}</span><h2>{option.budget.name}</h2></div><strong>{formatCop(option.budget.priceCop)}</strong></div>
     <p>{option.recorded ? `${option.budget.people.length} integrantes · ` : ""}{option.budget.durationTandas} tanda(s) · {option.budget.breakMinutes} min de descanso</p>
     {option.budget.customerConditions ? <p>{option.budget.customerConditions}</p> : null}
