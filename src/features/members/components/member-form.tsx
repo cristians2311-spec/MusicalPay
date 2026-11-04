@@ -28,7 +28,7 @@ export function MemberForm({ roles }: { roles: RoleOption[] }) {
   }, [state]);
 
   return (
-    <form ref={formRef} action={formAction} className="record-form">
+    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form">
       <div className="form-section-heading">
         <span className="eyebrow">Nuevo integrante</span>
         <h2>Agregar músico</h2>

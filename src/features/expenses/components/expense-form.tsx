@@ -10,7 +10,7 @@ const initialState: ExpenseFormState = { status: "idle", message: "" };
 export function ExpenseForm({ eventId, categories, defaultDate, planned }: { eventId: number; categories: CategoryOption[]; defaultDate: string; planned?: { id: number; categoryId: number; description: string; amountCop: number } }) {
   const [state, formAction, pending] = useActionState(createEventExpenseAction, initialState);
   return (
-    <form action={formAction} className="form-grid form-grid--two">
+    <form aria-busy={pending} action={formAction} className="form-grid form-grid--two">
       <input name="eventId" type="hidden" value={eventId} />
       {planned ? <input name="expenseId" type="hidden" value={planned.id} /> : null}
       <label className="field-group"><span className="field-label">Categoría *</span><select className="text-field" defaultValue={planned?.categoryId ?? ""} name="categoryId" required><option value="">Selecciona una categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>

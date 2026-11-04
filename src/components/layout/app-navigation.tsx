@@ -22,11 +22,14 @@ function NavigationLink({ item }: { item: NavigationItem }) {
     <Link
       className="nav-link"
       data-active={active}
+      data-compact={Boolean(item.shortLabel)}
       href={item.href}
+      aria-label={item.label}
       aria-current={active ? "page" : undefined}
     >
       <Icon name={item.icon} size={20} />
-      <span>{item.label}</span>
+      <span className="nav-label-full">{item.label}</span>
+      {item.shortLabel ? <span className="nav-label-short" aria-hidden="true">{item.shortLabel}</span> : null}
     </Link>
   );
 }

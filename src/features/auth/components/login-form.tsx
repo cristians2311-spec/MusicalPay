@@ -39,7 +39,7 @@ export function LoginForm({ configured }: LoginFormProps) {
   }
 
   return (
-    <div className="login-actions">
+    <div className="login-actions" aria-busy={isPending}>
       <button
         className="google-button"
         type="button"

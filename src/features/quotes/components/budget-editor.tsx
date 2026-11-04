@@ -49,7 +49,7 @@ export function BudgetEditor({ option, onChange, data }: { option: DraftBudgetOp
     </div>)}
     <div><button className="secondary-button" type="button" disabled={option.expenses.length >= 30 || !data.categories.length} onClick={() => change({ expenses: [...option.expenses, { categoryId: data.categories[0].id, description: "", amountCop: "" }] })}>Agregar gasto</button></div>
     <BudgetSummary option={option} />
-    <div className="budget-save-format"><label className="field-group"><span className="field-label">Guardar estos costos como formato</span><input className="text-field" value={formatName} onChange={(event) => setFormatName(event.target.value)} placeholder="Ej. Básico de 6" maxLength={120} /></label><button className="secondary-button" type="button" disabled={saving || !formatName.trim()} onClick={() => startSaving(async () => {
+    <div className="budget-save-format" aria-busy={saving}><label className="field-group"><span className="field-label">Guardar estos costos como formato</span><input className="text-field" value={formatName} onChange={(event) => setFormatName(event.target.value)} placeholder="Ej. Básico de 6" maxLength={120} /></label><button className="secondary-button" type="button" disabled={saving || !formatName.trim()} onClick={() => startSaving(async () => {
       const result = await saveQuoteFormatAction({ name: formatName, budget: { people: option.people, expenses: option.expenses } });
       setMessage(result.message);
       if (result.success && result.id && result.budget) setSavedFormats((current) => [...current.filter((format) => format.id !== result.id), { id: result.id!, name: formatName.trim(), budget: result.budget! }]);

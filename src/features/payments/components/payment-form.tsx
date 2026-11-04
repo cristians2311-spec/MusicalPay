@@ -19,7 +19,7 @@ export function PaymentForm({ debts, paymentMethods, today }: { debts: DebtOptio
   const total = debts.filter((debt) => selected.includes(debt.id)).reduce((sum, debt) => sum + debt.amountCop, 0);
   function chooseMember(value: string) { setMemberId(value); setSelected([]); }
   return (
-    <form action={formAction} className="quote-form">
+    <form aria-busy={pending} action={formAction} className="quote-form">
       <section className="form-panel">
         <div className="form-section-heading"><span className="eyebrow">Pago agrupado</span><h2>Registrar pago</h2><p>Selecciona las presentaciones que vas a pagar en una sola operación.</p></div>
         <div className="form-grid form-grid--two">

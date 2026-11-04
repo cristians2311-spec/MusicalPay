@@ -33,6 +33,8 @@ No existen registro, contraseña propia ni recuperación: el acceso actual es co
 | Evento y reporte | `src/app/(privado)/eventos/[id]/page.tsx`, `estadisticas/page.tsx` |
 | Cotización | `src/app/(privado)/cotizaciones/[id]/page.tsx`, `src/features/quotes/components/budget-editor.tsx`, `quote-budget-details.tsx` |
 | Acceso y carga | `src/app/(publico)/iniciar-sesion/page.tsx`, nuevo `src/app/(privado)/loading.tsx` |
+| Microinteracciones | nuevo `src/app/motion.css`, nuevo `src/components/ui/submit-button.tsx`, `src/app/(privado)/mas/page.tsx` |
+| Estados pendientes | Atributos `aria-busy` en los formularios existentes de acceso, clientes, músicos, roles, cotizaciones, eventos, asignaciones, gastos, cobros y pagos; sin cambios en sus funciones de acción |
 | Contexto | `PRODUCT.md`, `DESIGN.md`, `docs/brand-guidelines.md`, este informe |
 
 Las otras rutas reciben el nuevo sistema compartido sin modificar su código de consultas, formularios ni acciones. No cambiaron generador de PDF, proyección de datos públicos, API, autenticación, acciones del servidor, dominios/validaciones, migraciones, dependencias de aplicación ni variables de entorno. Se comprobó con Git.
@@ -59,11 +61,13 @@ Las herramientas de instalación actualizan `skills-lock.json`. Sus binarios loc
 - `npm run build`: compilación de producción aprobada, con TypeScript y las rutas existentes.
 - Capturas y mediciones en navegador a 320, 390, 430, 768, 1024 y 1440 px. Sin desplazamiento horizontal en las rutas revisadas. Los anchos útiles descuentan la barra de desplazamiento del navegador.
 - La compilación local de producción se recorrió de nuevo a 320 px: inicio, directorios, roles, cotizaciones, nueva/edición de cotización, eventos, evento nuevo/detalle, cobros, pagos, formularios, estadísticas, Más y documento. Consola limpia en esa pasada. Los avisos de hidratación vistos al reemplazar iconos durante la recarga en desarrollo no se reprodujeron en producción.
-- Cliente: búsqueda, formulario completo, campo requerido y foco nativo comprobados. No se creó ni archivó ningún cliente.
+- Cliente: búsqueda, estado «No hay coincidencias», formulario completo, campo requerido y foco nativo comprobados. Recorrido de teclado con foco visible comprobado. No se creó ni archivó ningún cliente.
 - Cotización: formato existente de seis integrantes, costo de $790.000, precio de $750.000, faltante de $40.000, bloqueo hasta reconocer la advertencia y avance a revisión. Se conservaron los cuatro pasos y no se guardó el borrador.
 - Evento existente: presupuesto original, pagos ajustados, asignaciones y registro/confirmación de gastos visibles. No se registraron pagos ni gastos.
 - Acceso sin sesión y cuenta no autorizada revisados visualmente; la sesión ya autorizada continuó accediendo al panel. No se modificó ni forzó el flujo OAuth.
 - Descarga real de COT-000011-R1: PDF válido de una página. Su texto coincide con el descargado antes del rediseño y su código generador no tiene cambios.
+- Tras el pulido solicitado: estado real «Actualizando…» con `aria-busy=true`, botón deshabilitado e indicador `mp-spin` durante la actualización de clientes; al finalizar vuelve a «Actualizar clientes», habilitado y con `aria-busy=false`. Esta operación solo consulta datos; no guarda el borrador.
+- Navegación final comprobada a 320 px: la etiqueta visual «Cotiz.» conserva el nombre accesible «Cotizaciones» y evita que se junte con «Eventos». Desde 360 px se muestra el nombre completo. Menú secundario y directorio revisados de nuevo a 768/1440 px; sin nuevos errores de consola.
 - Contrastes calculados: texto secundario sobre fondo 5,67:1; terracota sobre blanco 6,16:1; navegación secundaria sobre grafito 10,32:1. Se reforzó el borde de los controles para superar 3:1.
 
 ## Límites de la verificación

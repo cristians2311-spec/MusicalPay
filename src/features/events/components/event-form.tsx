@@ -11,7 +11,7 @@ const initialState: EventFormState = { status: "idle", message: "" };
 export function EventForm({ clients }: { clients: ClientOption[] }) {
   const [state, formAction, pending] = useActionState(createEventAction, initialState);
   return (
-    <form action={formAction} className="quote-form">
+    <form aria-busy={pending} action={formAction} className="quote-form">
       <section className="form-panel">
         <div className="form-section-heading"><span className="eyebrow">Datos principales</span><h2>Crear evento</h2><p>Registra una presentación acordada directamente con el cliente.</p></div>
         <div className="form-grid form-grid--two">

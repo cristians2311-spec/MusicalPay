@@ -14,7 +14,7 @@ export function CollectionForm({ events, paymentMethods, today }: { events: Even
   const [state, formAction, pending] = useActionState(createCollectionAction, initialState);
   const unavailable = events.length === 0 || paymentMethods.length === 0;
   return (
-    <form action={formAction} className="quote-form">
+    <form aria-busy={pending} action={formAction} className="quote-form">
       <section className="form-panel">
         <div className="form-section-heading"><span className="eyebrow">Ingreso recibido</span><h2>Registrar cobro</h2><p>Relaciona cada anticipo o pago final con su evento.</p></div>
         <div className="form-grid form-grid--two">

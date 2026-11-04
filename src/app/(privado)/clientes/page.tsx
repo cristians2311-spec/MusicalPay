@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/ui/submit-button";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
@@ -100,7 +101,7 @@ export default async function ClientsPage({
                   </div>
                   <form action={toggleClientArchiveAction}>
                     <input name="clientId" type="hidden" value={client.id} />
-                    <button className="quiet-button" type="submit">{client.archived_at ? "Restaurar" : "Archivar"}</button>
+                    <SubmitButton className="quiet-button">{client.archived_at ? "Restaurar" : "Archivar"}</SubmitButton>
                   </form>
                 </article>
               ))}

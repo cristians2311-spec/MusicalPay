@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/ui/submit-button";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
@@ -158,9 +159,9 @@ export default async function MusiciansPage({
                     ) : (
                       <form action={toggleMemberArchiveAction}>
                         <input name="memberId" type="hidden" value={member.id} />
-                        <button className="quiet-button" type="submit">
+                        <SubmitButton className="quiet-button">
                           {member.archived_at ? "Restaurar" : "Archivar"}
-                        </button>
+                        </SubmitButton>
                       </form>
                     )}
                   </article>

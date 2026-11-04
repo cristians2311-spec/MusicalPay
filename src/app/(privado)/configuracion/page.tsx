@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/ui/submit-button";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
@@ -62,7 +63,7 @@ export default async function SettingsPage() {
                 <form action={toggleRoleAction}>
                   <input name="roleId" type="hidden" value={role.id} />
                   <input name="nextActive" type="hidden" value={String(!role.is_active)} />
-                  <button className="quiet-button" type="submit">{role.is_active ? "Desactivar" : "Activar"}</button>
+                  <SubmitButton className="quiet-button">{role.is_active ? "Desactivar" : "Activar"}</SubmitButton>
                 </form>
               </article>
             ))}

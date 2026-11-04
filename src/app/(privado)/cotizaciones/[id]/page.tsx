@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/ui/submit-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { QuoteBudgetDetails } from "@/features/quotes/components/quote-budget-details";
@@ -36,6 +37,6 @@ export default async function QuoteDetailPage({ params, searchParams }: {
     <nav className="quote-revision-links" aria-label="Historial de revisiones">{(revisions ?? []).map((item) => <Link className="text-link" key={item.revision_number} aria-current={item.revision_number === selectedRevision ? "page" : undefined} href={`/cotizaciones/${quote.id}?revision=${item.revision_number}`}>Revisión {item.revision_number} · {item.issued_at ? "Emitida" : "Borrador"}</Link>)}</nav>
     <article className="content-card quote-facts"><div className="section-heading"><div><span className={`status-chip status-chip--${quote.status}`}>{current ? statusLabels[quote.status] ?? quote.status : "Revisión anterior"}</span><h2>Datos de la presentación</h2></div></div><div className="pending-list"><div><span>Fecha</span><strong>{new Intl.DateTimeFormat("es-CO", { dateStyle: "long", timeZone: "America/Bogota" }).format(new Date(`${revision.event_date}T12:00:00`))}</strong></div><div><span>Cliente</span><strong>{clientName}</strong></div><div><span>Vigencia</span><strong>{revision.validity_days} días</strong></div></div></article>
     <QuoteBudgetDetails bandId={owner.bandId} revisionId={revision.id} quoteId={quote.id} canAccept={current && quote.status === "sent"} />
-    {current && quote.status === "draft" ? <form action={issueQuoteAction}><input name="quoteId" type="hidden" value={quote.id} /><button className="primary-button" type="submit">Emitir cotización</button></form> : null}
+    {current && quote.status === "draft" ? <form action={issueQuoteAction}><input name="quoteId" type="hidden" value={quote.id} /><SubmitButton pendingLabel="Emitiendo…">Emitir cotización</SubmitButton></form> : null}
   </div>;
 }

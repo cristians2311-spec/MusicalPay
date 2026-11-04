@@ -37,6 +37,12 @@ Se usa `public/brand/cristian-santiago-music.png`, con `object-fit: contain`. No
 
 Foco visible terracota, enlace para saltar al contenido, errores y viabilidad expresados con texto además de color. Objetivos táctiles de 44–56 px. Respuesta al pulsar de 120 ms y movimiento reducido respetado. Sombras solamente en elementos que flotan. Los estados vacíos mantienen su acción y los estados de carga tienen texto accesible.
 
+## Movimiento y respuesta
+
+El momento principal es confirmar que MusicalPay recibió una operación: botón con indicador, texto pendiente y bloqueo temporal mientras se procesa. `SubmitButton` comparte esta presentación en formularios de servidor mediante `useFormStatus`; los formularios de cliente reutilizan sus estados pendientes existentes. No cambia ninguna acción, validación ni operación de datos.
+
+`motion.css` concentra las transiciones: presión de 120 ms, flechas de 160 ms con ratón y cambios de viabilidad de 180 ms. Hover solo en punteros finos. Los importes no se animan. No hay coreografía de entrada de páginas, efectos de vidrio ni dependencia de animación. El movimiento reducido elimina giros, pulsos y desplazamiento; los textos de estado siguen visibles. A 320 px, la barra usa «Cotiz.» con nombre accesible completo para que las etiquetas no se toquen.
+
 ## Skills aplicadas con criterio
 
 - Emil Kowalski: respuesta de botones, controles nativos, foco, tipografía y supresión de movimiento repetitivo.

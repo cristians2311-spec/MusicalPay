@@ -20,7 +20,7 @@ export function ClientForm() {
   }, [state]);
 
   return (
-    <form ref={formRef} action={formAction} className="record-form">
+    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form">
       <div className="form-section-heading">
         <span className="eyebrow">Nuevo registro</span>
         <h2>Agregar cliente</h2>
