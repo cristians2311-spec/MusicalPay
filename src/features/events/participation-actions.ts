@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { eventParticipationSchema } from "@/features/events/participation-domain";
 import { requireOwnerContext } from "@/lib/auth/owner-context";
@@ -51,7 +52,7 @@ export async function markEventPerformedAction(formData: FormData) {
   const supabase = await createClient();
   if (!owner.bandId) return;
   const { error } = await supabase.rpc("finish_event", { requested_event_id: eventId });
-  if (error) throw new Error("No fue posible marcar el evento como realizado.");
+  if (error) redirect(`/eventos/${eventId}?error=nomina`);
   revalidatePath(`/eventos/${eventId}`);
   revalidatePath("/eventos");
   revalidatePath("/pagos");

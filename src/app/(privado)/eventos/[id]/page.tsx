@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Icon } from "@/components/ui/icon";
+import { EventBudget } from "@/features/events/components/event-budget";
 import { ParticipationForm } from "@/features/events/components/participation-form";
 import { cancelEventAction, markEventPerformedAction } from "@/features/events/participation-actions";
 import { ExpenseForm } from "@/features/expenses/components/expense-form";
@@ -9,13 +10,14 @@ import { formatCop, optionalDisplayText } from "@/features/quotes/domain";
 import { findOwnerContext } from "@/lib/auth/owner-context";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EventDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+  const query = await searchParams;
   const eventId = Number((await params).id);
   if (!Number.isSafeInteger(eventId) || eventId <= 0) notFound();
   const ownerResult = await findOwnerContext();
   if (!ownerResult.context) return <p>{ownerResult.error}</p>;
   const supabase = await createClient();
-  const { data: event } = await supabase.from("events").select("id,event_number,client_id,occasion,agreed_price_cop,operational_status,event_date,starts_at,half_tanda_units,venue,address").eq("id", eventId).eq("band_id", ownerResult.context.bandId).maybeSingle();
+  const { data: event } = await supabase.from("events").select("id,event_number,client_id,acceptance_id,occasion,agreed_price_cop,operational_status,event_date,starts_at,half_tanda_units,venue,address").eq("id", eventId).eq("band_id", ownerResult.context.bandId).maybeSingle();
   if (!event) notFound();
   const [{ data: client }, { data: participations }, { data: members }, { data: memberRoles }, { data: roles }, { data: expenses }, { data: expenseCategories }] = await Promise.all([
     supabase.from("clients").select("name,phone").eq("id", event.client_id).eq("band_id", ownerResult.context.bandId).single(),
@@ -23,7 +25,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
     supabase.from("members").select("id,name").eq("band_id", ownerResult.context.bandId).eq("is_active", true).is("archived_at", null).order("name"),
     supabase.from("member_roles").select("member_id,role_id").eq("band_id", ownerResult.context.bandId),
     supabase.from("roles").select("id,name").eq("band_id", ownerResult.context.bandId).eq("is_active", true).order("sort_order").order("name"),
-    supabase.from("event_expenses").select("id,category_id,description,payee_name,actual_amount_cop,expense_date").eq("event_id", eventId).eq("band_id", ownerResult.context.bandId).order("expense_date", { ascending: false }),
+    supabase.from("event_expenses").select("id,category_id,description,payee_name,estimated_amount_cop,actual_amount_cop,expense_date").eq("event_id", eventId).eq("band_id", ownerResult.context.bandId).order("expense_date", { ascending: false }),
     supabase.from("expense_categories").select("id,name").eq("band_id", ownerResult.context.bandId).eq("is_active", true).order("sort_order").order("name"),
   ]);
   const roleMap = new Map((roles ?? []).map((role) => [role.id, role.name]));
@@ -36,14 +38,16 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
   const address = optionalDisplayText(event.address);
   return (
     <div className="page-stack">
+      {query.error === "nomina" ? <p className="action-message action-message--error" role="alert">Revisa la nómina: asigna todos los integrantes presupuestados antes de marcar el evento como realizado.</p> : null}
       <section className="page-heading"><div><span className="eyebrow">EV-{String(event.event_number).padStart(4, "0")}</span><h1>{event.occasion}</h1><p>{client?.name ?? "Cliente"} · {event.event_date} · {event.venue}</p></div><Link className="text-link" href="/eventos">Volver</Link></section>
       <article className="content-card"><div className="section-heading"><div><span className="eyebrow">Acuerdo</span><h2>{formatCop(event.agreed_price_cop)}</h2></div></div><p>{event.half_tanda_units / 2} tanda(s){event.starts_at ? ` · ${new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Bogota" }).format(new Date(event.starts_at))}` : ""}{address ? ` · ${address}` : ""}</p></article>
+      <EventBudget eventId={eventId} bandId={ownerResult.context.bandId} acceptanceId={event.acceptance_id} priceCop={Number(event.agreed_price_cop)} editable={editable} />
       <article className="content-card">
         <div className="section-heading"><div><span className="eyebrow">Nómina del evento</span><h2>{participations?.length ?? 0} músico(s)</h2></div></div>
         {participations?.length ? <div className="record-list">{participations.map((participation) => <article className="record-row" key={participation.id}><div className="record-avatar"><Icon name="users" size={18} /></div><div className="record-row__body"><strong>{memberNames.get(participation.member_id) ?? "Músico"}</strong><span>{formatCop(participation.agreed_fee_cop)}</span><small>{participation.participation_status === "performed" ? "Participación realizada" : "Asignado"}</small></div></article>)}</div> : <p>Aún no has asignado músicos a este evento.</p>}
       </article>
       {editable ? <article className="form-panel"><div className="form-section-heading"><span className="eyebrow">Asignación</span><h2>Agregar músico</h2><p>{memberOptions.length ? "El valor corresponde solamente a esta presentación." : "Todos los músicos disponibles ya están asignados a este evento."}</p></div>{memberOptions.length ? <ParticipationForm eventId={eventId} members={memberOptions} /> : null}</article> : null}
-      <article className="content-card"><div className="section-heading"><div><span className="eyebrow">Gastos del evento</span><h2>{formatCop(expenseTotal)}</h2></div></div>{expenses?.length ? <div className="record-list">{expenses.map((expense) => <article className="record-row" key={expense.id}><div className="record-avatar"><Icon name="wallet" size={18} /></div><div className="record-row__body"><strong>{expense.description} · {formatCop(expense.actual_amount_cop ?? 0)}</strong><span>{expense.payee_name}</span><small>{categoryNames.get(expense.category_id) ?? "Gasto"} · {expense.expense_date}</small></div></article>)}</div> : <p>Aún no hay gastos registrados.</p>}</article>
+      <article className="content-card"><div className="section-heading"><div><span className="eyebrow">Gastos reales del evento</span><h2>{formatCop(expenseTotal)}</h2></div></div>{expenses?.length ? <div className="record-list">{expenses.map((expense) => <article className="record-row" key={expense.id}><div className="record-row__body"><strong>{expense.description} · {expense.actual_amount_cop === null ? `Estimado: ${formatCop(expense.estimated_amount_cop ?? 0)}` : formatCop(expense.actual_amount_cop)}</strong><span>{expense.actual_amount_cop === null ? "Pendiente de confirmar; no es un pago registrado." : expense.payee_name}</span><small>{categoryNames.get(expense.category_id) ?? "Gasto"}{expense.expense_date ? ` · ${expense.expense_date}` : ""}</small>{expense.actual_amount_cop === null && event.operational_status !== "cancelled" ? <details><summary>Registrar el pago de este gasto</summary><ExpenseForm eventId={eventId} categories={expenseCategories ?? []} defaultDate={event.event_date} planned={{ id: Number(expense.id), categoryId: Number(expense.category_id), description: expense.description, amountCop: Number(expense.estimated_amount_cop ?? 0) }} /></details> : null}</div></article>)}</div> : <p>Aún no hay gastos registrados.</p>}</article>
       {event.operational_status !== "cancelled" ? <article className="form-panel"><div className="form-section-heading"><span className="eyebrow">Salida de dinero</span><h2>Registrar gasto</h2><p>Todo gasto queda asociado exclusivamente a este evento.</p></div><ExpenseForm categories={expenseCategories ?? []} defaultDate={event.event_date} eventId={eventId} /></article> : null}
       {editable ? <form action={markEventPerformedAction}><input name="eventId" type="hidden" value={eventId} /><button className="primary-button" disabled={!participations?.length} type="submit">Marcar evento como realizado</button></form> : null}
       {editable ? <form action={cancelEventAction} className="form-panel"><div className="form-section-heading"><span className="eyebrow">Cancelación</span><h2>Cancelar evento</h2><p>Se registrará la devolución total de todos los cobros recibidos.</p></div><input name="eventId" type="hidden" value={eventId} /><label className="field-group"><span className="field-label">Motivo *</span><input className="text-field" maxLength={500} minLength={3} name="reason" required /></label><div><button className="secondary-button" type="submit">Cancelar evento y registrar devolución</button></div></form> : null}
