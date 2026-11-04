@@ -10,10 +10,13 @@ type QuotePdfOption = {
   breakMinutes: number;
   requiredAdvanceCop: number | null;
   customerConditions: string | null;
+  memberCount?: number | null;
+  includedServices?: string | null;
 };
 
 export type QuotePdfData = {
   quoteNumber: number;
+  revisionNumber?: number;
   clientName: string;
   clientPhone: string | null;
   occasion: string;
@@ -70,7 +73,7 @@ function formatCop(amount: number) {
 
 export async function generateQuotePdf(data: QuotePdfData) {
   const document = await PDFDocument.create();
-  document.setTitle(`Cotización COT-${String(data.quoteNumber).padStart(6, "0")}`);
+  document.setTitle(`Cotización COT-${String(data.quoteNumber).padStart(6, "0")}${data.revisionNumber ? ` · R${data.revisionNumber}` : ""}`);
   document.setAuthor("Cristian Santiago Music");
   document.setCreator("MusicalPay");
   const regular = await document.embedFont(StandardFonts.Helvetica);
@@ -97,7 +100,7 @@ export async function generateQuotePdf(data: QuotePdfData) {
   if (logo) page.drawImage(logo, { x: 40, y: 738, width: 72, height: 72 });
   page.drawText("CRISTIAN SANTIAGO MUSIC", { x: 126, y: 792, size: 8, font: bold, color: accent });
   page.drawText("Cotización", { x: 126, y: 754, size: 30, font: bold, color: ink });
-  const quoteCode = `COT-${String(data.quoteNumber).padStart(6, "0")}`;
+  const quoteCode = `COT-${String(data.quoteNumber).padStart(6, "0")}${data.revisionNumber ? ` · R${data.revisionNumber}` : ""}`;
   page.drawText(quoteCode, { x: 555 - bold.widthOfTextAtSize(quoteCode, 11), y: 778, size: 11, font: bold, color: ink });
   page.drawLine({ start: { x: 40, y: 724 }, end: { x: 555, y: 724 }, thickness: 1, color: line });
 
@@ -126,6 +129,15 @@ export async function generateQuotePdf(data: QuotePdfData) {
   const cardGap = 8;
   const availableHeight = 354;
   const cardHeight = optionCount === 1 ? 142 : Math.min(92, Math.max(66, Math.floor((availableHeight - (optionCount - 1) * cardGap) / optionCount)));
+  const extraDetails: { heading: string; text: string }[] = [];
+
+  function drawCardLines(text: string, x: number, baseline: number, font: PDFFont, size: number, maxLines: number) {
+    const lines = wrapText(text, font, size, 282);
+    const visible = lines.slice(0, maxLines);
+    if (lines.length > maxLines) visible[visible.length - 1] = visible[visible.length - 1].slice(0, -3) + "...";
+    visible.forEach((text, index) => page.drawText(text, { x, y: baseline - index * (size + 3), size, font, color: ink }));
+    return { nextY: baseline - visible.length * (size + 3), truncated: lines.length > maxLines };
+  }
 
   for (const option of data.options) {
     const cardBottom = y - cardHeight;
@@ -133,11 +145,14 @@ export async function generateQuotePdf(data: QuotePdfData) {
     page.drawRectangle({ x: 40, y: cardBottom, width: presentation.showOptionNumber ? 4 : 6, height: cardHeight, color: accent });
     const left = presentation.showOptionNumber ? 56 : 62;
     if (presentation.showOptionNumber) page.drawText(`OPCIÓN ${option.optionNumber}`, { x: left, y: y - 16, size: 7, font: bold, color: accent });
-    const nameY = presentation.showOptionNumber ? y - 34 : y - 38;
+    const nameY = presentation.showOptionNumber ? y - 31 : y - 32;
     const nameSize = presentation.showOptionNumber ? (cardHeight < 76 ? 11 : 13) : 18;
-    drawWrapped(page, option.name, left, nameY, 286, bold, nameSize, ink, nameSize + 2);
-    const detailY = presentation.showOptionNumber ? y - Math.min(cardHeight - 12, 53) : y - 66;
-    page.drawText(`${option.halfTandaUnits / 2} tanda(s) - ${option.breakMinutes} min de descanso`, { x: left, y: detailY, size: presentation.showOptionNumber ? 8 : 10, font: regular, color: muted });
+    const nameResult = drawCardLines(option.name, left, nameY, bold, nameSize, presentation.showOptionNumber ? 1 : 2);
+    const detailY = presentation.showOptionNumber ? y - 45 : nameResult.nextY - 5;
+    const detail = `${option.memberCount ? `${option.memberCount} integrantes - ` : ""}${option.halfTandaUnits / 2} tanda(s) - ${option.breakMinutes} min de descanso`;
+    page.drawText(detail, { x: left, y: detailY, size: presentation.showOptionNumber ? 7.5 : 9, font: regular, color: muted });
+    const servicesResult = option.includedServices ? drawCardLines(`Incluye: ${option.includedServices}`, left, detailY - 15, regular, presentation.showOptionNumber ? 7.5 : 9, presentation.showOptionNumber ? 1 : 2) : null;
+    if (nameResult.truncated || servicesResult?.truncated) extraDetails.push({ heading: presentation.showOptionNumber ? `Detalles de la opción ${option.optionNumber}` : "Detalles de la propuesta", text: `${option.name}${option.includedServices ? `. Incluye: ${option.includedServices}` : ""}` });
     const price = formatCop(option.priceCop);
     const priceSize = presentation.showOptionNumber ? (cardHeight < 76 ? 14 : 17) : 25;
     page.drawText("VALOR TOTAL", { x: 539 - bold.widthOfTextAtSize("VALOR TOTAL", 7), y: y - 18, size: 7, font: bold, color: accent });
@@ -147,15 +162,19 @@ export async function generateQuotePdf(data: QuotePdfData) {
     y = cardBottom - cardGap;
   }
 
-  const detailBlocks = data.options.flatMap((option) => option.customerConditions ? [{ heading: presentation.showOptionNumber ? `Condiciones de la opción ${option.optionNumber}` : "Condiciones de la propuesta", text: option.customerConditions }] : []);
+  const detailBlocks = [...extraDetails, ...data.options.flatMap((option) => option.customerConditions ? [{ heading: presentation.showOptionNumber ? `Condiciones de la opción ${option.optionNumber}` : "Condiciones de la propuesta", text: option.customerConditions }] : [])];
   if (data.generalConditions) detailBlocks.push({ heading: "Condiciones generales", text: data.generalConditions });
   for (const block of detailBlocks) {
     const lines = wrapText(block.text, regular, 9, 515);
-    const requiredHeight = 24 + lines.length * 12;
-    if (y - requiredHeight < 76) addPage("Condiciones");
+    if (y < 112) addPage("Condiciones y detalles");
     page.drawText(block.heading.toUpperCase(), { x: 40, y, size: 8, font: bold, color: accent });
     y -= 18;
-    y = drawWrapped(page, block.text, 40, y, 515, regular, 9, muted, 12) - 10;
+    for (const text of lines) {
+      if (y < 76) addPage("Condiciones y detalles (continuación)");
+      page.drawText(text, { x: 40, y, size: 9, font: regular, color: muted });
+      y -= 12;
+    }
+    y -= 10;
   }
   const expires = data.expiresOn ? formatDate(data.expiresOn) : "según lo acordado";
   for (const currentPage of document.getPages()) {

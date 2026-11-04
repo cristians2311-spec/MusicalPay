@@ -32,14 +32,15 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
   const quoteIds = quoteRows.map((quote) => quote.id);
   const [{ data: clients }, { data: revisions }] = await Promise.all([
     clientIds.length ? supabase.from("clients").select("id,name").in("id", clientIds) : Promise.resolve({ data: [] }),
-    quoteIds.length ? supabase.from("quote_revisions").select("id,quote_id,event_date,venue,occasion").in("quote_id", quoteIds) : Promise.resolve({ data: [] }),
+    quoteIds.length ? supabase.from("quote_revisions").select("id,quote_id,revision_number,event_date,venue,occasion").in("quote_id", quoteIds) : Promise.resolve({ data: [] }),
   ]);
   const revisionIds = (revisions ?? []).map((revision) => revision.id);
   const { data: options } = revisionIds.length
     ? await supabase.from("quote_options").select("revision_id,price_cop,name").in("revision_id", revisionIds).order("option_number")
     : { data: [] };
   const clientNames = new Map((clients ?? []).map((client) => [client.id, client.name]));
-  const currentRevisions = new Map((revisions ?? []).map((revision) => [revision.quote_id, revision]));
+  const revisionNumbers = new Map(quoteRows.map((quote) => [quote.id, quote.current_revision_number]));
+  const currentRevisions = new Map((revisions ?? []).filter((revision) => revision.revision_number === revisionNumbers.get(revision.quote_id)).map((revision) => [revision.quote_id, revision]));
   const optionsByRevision = new Map<number, { price_cop: number; name: string }[]>();
   for (const option of options ?? []) {
     const list = optionsByRevision.get(Number(option.revision_id)) ?? [];

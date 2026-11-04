@@ -36,6 +36,7 @@ export const budgetOptionSchema = quoteDraftSchema.shape.options.element.extend(
 });
 
 export const budgetQuoteSchema = quoteDraftSchema.extend({
+  eventDate: z.iso.date("Selecciona una fecha válida."),
   quoteId: optionalMemberId,
   baseRevisionNumber: z.coerce.number().int().min(0).max(32766).default(0),
   options: z.array(budgetOptionSchema).min(1).max(5),

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import process from "node:process";
 import { PGlite } from "@electric-sql/pglite";
 
 const db = new PGlite();

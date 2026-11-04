@@ -9,6 +9,14 @@ import { createClient } from "@/lib/supabase/server";
 
 export type BudgetSaveState = { message: string };
 
+export async function refreshQuoteClientsAction() {
+  const owner = await requireOwnerContext();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("clients").select("id,name,phone").eq("band_id", owner.bandId).is("archived_at", null).order("name");
+  if (error) return { clients: null, message: "No se pudo actualizar la lista de clientes." };
+  return { clients: (data ?? []).map((client) => ({ id: Number(client.id), name: String(client.name), phone: client.phone as string | null })), message: "Clientes actualizados." };
+}
+
 export async function saveBudgetQuoteAction(_previous: BudgetSaveState, formData: FormData): Promise<BudgetSaveState> {
   let quoteId: number;
   try {

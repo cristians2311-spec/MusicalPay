@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 
-export function DocumentActions({ quoteId, quoteNumber, title }: { quoteId: number; quoteNumber: number; title: string }) {
+export function DocumentActions({ quoteId, quoteNumber, title, revisionNumber }: { quoteId: number; quoteNumber: number; title: string; revisionNumber?: number }) {
   const [message, setMessage] = useState("");
   const [sharing, setSharing] = useState(false);
-  const pdfUrl = `/api/cotizaciones/${quoteId}/pdf`;
+  const pdfUrl = `/api/cotizaciones/${quoteId}/pdf${revisionNumber ? `?revision=${revisionNumber}` : ""}`;
+  const filename = `Cotizacion-COT-${String(quoteNumber).padStart(6, "0")}${revisionNumber ? `-R${revisionNumber}` : ""}.pdf`;
 
   function downloadPdf(showConfirmation = true) {
     const link = document.createElement("a");
     link.href = pdfUrl;
-    link.download = `Cotizacion-COT-${String(quoteNumber).padStart(6, "0")}.pdf`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -25,7 +26,7 @@ export function DocumentActions({ quoteId, quoteNumber, title }: { quoteId: numb
       const response = await fetch(pdfUrl);
       if (!response.ok) throw new Error("pdf");
       const blob = await response.blob();
-      const file = new File([blob], `Cotizacion-COT-${String(quoteNumber).padStart(6, "0")}.pdf`, { type: "application/pdf" });
+      const file = new File([blob], filename, { type: "application/pdf" });
       if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
         setMessage("Elige una aplicación para enviar el PDF.");
         await navigator.share({ files: [file], title, text: "Cotización de Cristian Santiago Music" });

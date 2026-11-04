@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./quote-budget.css";
 
 :root {
   --ink: #1f2022;
@@ -1703,8 +1704,13 @@ a {
 
   .document-actions {
     display: grid;
-    grid-template-columns: auto 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .document-actions > .text-link {
+    grid-column: 1 / -1;
+    padding-block: 8px;
   }
 
   .document-actions .primary-button,
@@ -1724,6 +1730,7 @@ a {
 
   .quote-document__header {
     align-items: flex-start;
+    flex-direction: column;
     gap: 14px;
     padding-bottom: 20px;
   }
