@@ -48,10 +48,34 @@ export default async function EventDetailPage({ params, searchParams }: { params
         {participations?.length ? <div className="record-list">{participations.map((participation) => <article className="record-row" key={participation.id}><div className="record-avatar"><Icon name="users" size={18} /></div><div className="record-row__body"><strong>{memberNames.get(participation.member_id) ?? "Músico"}</strong><span>{formatCop(participation.agreed_fee_cop)}</span><small>{participation.participation_status === "performed" ? "Participación realizada" : "Asignado"}</small></div></article>)}</div> : <p>Aún no has asignado músicos a este evento.</p>}
       </article>
       {editable ? <article className="form-panel"><div className="form-section-heading"><span className="eyebrow">Asignación</span><h2>Agregar músico</h2><p>{memberOptions.length ? "El valor corresponde solamente a esta presentación." : "Todos los músicos disponibles ya están asignados a este evento."}</p></div>{memberOptions.length ? <ParticipationForm eventId={eventId} members={memberOptions} /> : null}</article> : null}
-      <article className="content-card"><div className="section-heading"><div><span className="eyebrow">Gastos reales del evento</span><h2>{formatCop(expenseTotal)}</h2></div></div>{expenses?.length ? <div className="record-list">{expenses.map((expense) => <article className="record-row" key={expense.id}><div className="record-row__body"><strong>{expense.description} · {expense.actual_amount_cop === null ? `Estimado: ${formatCop(expense.estimated_amount_cop ?? 0)}` : formatCop(expense.actual_amount_cop)}</strong><span>{expense.actual_amount_cop === null ? "Pendiente de confirmar; no es un pago registrado." : expense.payee_name}</span><small>{categoryNames.get(expense.category_id) ?? "Gasto"}{expense.expense_date ? ` · ${expense.expense_date}` : ""}</small>{expense.actual_amount_cop === null && event.operational_status !== "cancelled" ? <details><summary>Registrar el pago de este gasto</summary><ExpenseForm eventId={eventId} categories={expenseCategories ?? []} defaultDate={event.event_date} planned={{ id: Number(expense.id), categoryId: Number(expense.category_id), description: expense.description, amountCop: Number(expense.estimated_amount_cop ?? 0) }} /></details> : null}</div></article>)}</div> : <p>Aún no hay gastos registrados.</p>}</article>
-      {event.operational_status !== "cancelled" ? <article className="form-panel"><div className="form-section-heading"><span className="eyebrow">Salida de dinero</span><h2>Registrar gasto</h2><p>Todo gasto queda asociado exclusivamente a este evento.</p></div><ExpenseForm categories={expenseCategories ?? []} defaultDate={event.event_date} eventId={eventId} /></article> : null}
-      {editable ? <form action={markEventPerformedAction}><input name="eventId" type="hidden" value={eventId} /><SubmitButton disabled={!participations?.length} pendingLabel="Confirmando…">Marcar evento como realizado</SubmitButton></form> : null}
-      {editable ? <form action={cancelEventAction} className="form-panel"><div className="form-section-heading"><span className="eyebrow">Cancelación</span><h2>Cancelar evento</h2><p>Se registrará la devolución total de todos los cobros recibidos.</p></div><input name="eventId" type="hidden" value={eventId} /><label className="field-group"><span className="field-label">Motivo *</span><input className="text-field" maxLength={500} minLength={3} name="reason" required /></label><div><SubmitButton className="secondary-button" pendingLabel="Registrando devolución…">Cancelar evento y registrar devolución</SubmitButton></div></form> : null}
+      <article className="content-card event-expenses">
+        <div className="section-heading"><div><span className="eyebrow">Gastos del presupuesto</span><h2>{formatCop(expenseTotal)} pagados</h2></div></div>
+        <p className="field-help">Confirma el valor pagado de cada gasto previsto en la cotización.</p>
+        {expenses?.length ? <div className="record-list">{expenses.map((expense) => <article className="record-row" key={expense.id}>
+          <div className="record-row__body">
+            <strong>{expense.description} · {expense.actual_amount_cop === null ? `Estimado: ${formatCop(expense.estimated_amount_cop ?? 0)}` : formatCop(expense.actual_amount_cop)}</strong>
+            <span>{expense.actual_amount_cop === null ? "Pendiente de confirmar; no es un pago registrado." : expense.payee_name === "Sin especificar" ? "Pago registrado" : expense.payee_name}</span>
+            <small>{categoryNames.get(expense.category_id) ?? "Gasto"}{expense.expense_date ? ` · ${expense.expense_date}` : ""}</small>
+            {expense.actual_amount_cop === null && event.operational_status !== "cancelled" ? <details className="event-expense-confirm"><summary>Confirmar pago de este gasto</summary><ExpenseForm eventId={eventId} categories={expenseCategories ?? []} defaultDate={event.event_date} planned={{ id: Number(expense.id), categoryId: Number(expense.category_id), description: expense.description, amountCop: Number(expense.estimated_amount_cop ?? 0) }} /></details> : null}
+          </div>
+        </article>)}</div> : <p>No hay gastos presupuestados para este evento.</p>}
+      </article>
+      {editable ? <section className="event-actions" aria-label="Cierre del evento">
+        <article className="form-panel event-complete">
+          <div className="form-section-heading"><span className="eyebrow">Al terminar la presentación</span><h2>Finalizar evento</h2><p>Revisa los músicos y sus pagos antes de confirmar que se realizó la presentación.</p></div>
+          {!participations?.length ? <p className="field-help">Asigna al menos un músico para poder finalizar.</p> : null}
+          <form action={markEventPerformedAction}><input name="eventId" type="hidden" value={eventId} /><SubmitButton disabled={!participations?.length} pendingLabel="Confirmando…">Marcar evento como realizado</SubmitButton></form>
+        </article>
+        <details className="content-card event-cancel">
+          <summary>Cancelar evento</summary>
+          <form action={cancelEventAction} className="form-grid">
+            <p className="field-help">Se registrará la devolución total de todos los cobros recibidos.</p>
+            <input name="eventId" type="hidden" value={eventId} />
+            <label className="field-group"><span className="field-label">Motivo *</span><input className="text-field" maxLength={500} minLength={3} name="reason" required /></label>
+            <div><SubmitButton className="secondary-button" pendingLabel="Registrando devolución…">Cancelar evento y registrar devolución</SubmitButton></div>
+          </form>
+        </details>
+      </section> : null}
     </div>
   );
 }

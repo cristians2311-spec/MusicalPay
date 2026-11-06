@@ -14,7 +14,7 @@
 .budget-person__header { align-items: start; }
 .budget-role-list { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0; }
 .budget-role-list .checkbox-row { min-height: 44px; padding: 4px 0; }
-.budget-expense { display: grid; grid-template-columns: 1fr 1.4fr 1fr auto; gap: 12px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.budget-expense { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 12px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .budget-save-format { display: flex; align-items: end; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); }
 .budget-save-format > label { flex: 1; }
 .budget-totals { display: grid; gap: 12px; margin: 0; padding: 20px; border: 0; border-radius: var(--radius-sm); background: var(--paper); }
