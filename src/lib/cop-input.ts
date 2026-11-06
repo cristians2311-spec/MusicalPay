@@ -1,0 +1,38 @@
+/** Formatted pesos are presentation only; calculations and FormData use digits. */
+export function parseCopInput(value: string): string | null {
+  const amount = value.trim().replace(/^(?:COP\s*)?\$?\s*/i, "");
+  if (!/^[\d.\s]*$/.test(amount)) return null;
+  return amount.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+}
+
+export function formatCopInput(value: string | number): string {
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export function editCopInput(previous: string, value: string, selection: number, inputType = "") {
+  let raw = parseCopInput(value);
+  if (raw === null) return null;
+  const leadingZerosRemoved = value.replace(/\D/g, "").length - raw.length;
+  let digitsBeforeCaret = Math.max(0, value.slice(0, selection).replace(/\D/g, "").length - leadingZerosRemoved);
+
+  // A separator is inserted by us: deleting it must not trap the caret there.
+  if (raw === previous && value.length < formatCopInput(previous).length) {
+    const backward = inputType === "deleteContentBackward";
+    if (backward || inputType === "deleteContentForward") {
+      const index = Math.max(0, digitsBeforeCaret - (backward ? 1 : 0));
+      raw = raw.slice(0, index) + raw.slice(index + 1);
+      if (backward) digitsBeforeCaret = index;
+    }
+  }
+
+  const normalized = raw.replace(/^0+(?=\d)/, "");
+  digitsBeforeCaret = Math.max(0, digitsBeforeCaret - (raw.length - normalized.length));
+  const formatted = formatCopInput(normalized);
+  let caret = 0;
+  let digits = 0;
+  while (caret < formatted.length && digits < digitsBeforeCaret) {
+    if (/\d/.test(formatted[caret])) digits++;
+    caret++;
+  }
+  return { raw: normalized, formatted, caret };
+}

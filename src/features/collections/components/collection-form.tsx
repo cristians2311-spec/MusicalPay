@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { MoneyInput } from "@/components/ui/money-input";
 
 import { createCollectionAction, type CollectionFormState } from "@/features/collections/actions";
 import { formatCop } from "@/features/quotes/domain";
@@ -19,7 +20,7 @@ export function CollectionForm({ events, paymentMethods, today }: { events: Even
         <div className="form-section-heading"><span className="eyebrow">Ingreso recibido</span><h2>Registrar cobro</h2><p>Relaciona cada anticipo o pago final con su evento.</p></div>
         <div className="form-grid form-grid--two">
           <label className="field-group field-group--wide"><span className="field-label">Evento *</span><select className="text-field" defaultValue="" name="eventId" required><option disabled value="">Selecciona un evento</option>{events.map((event) => <option key={event.id} value={event.id}>EV-{String(event.event_number).padStart(4, "0")} · {event.clientName} · {event.occasion} · {formatCop(event.agreed_price_cop)}</option>)}</select></label>
-          <label className="field-group"><span className="field-label">Valor recibido *</span><input className="text-field" inputMode="numeric" min="1" name="amountCop" required step="1" type="number" /></label>
+          <label className="field-group"><span className="field-label">Valor recibido *</span><MoneyInput className="text-field" min={1} name="amountCop" required /></label>
           <label className="field-group"><span className="field-label">Fecha de recepción *</span><input className="text-field" defaultValue={today} name="receivedOn" required type="date" /></label>
           <label className="field-group"><span className="field-label">Medio de pago *</span><select className="text-field" defaultValue="" name="paymentMethodId" required><option disabled value="">Selecciona un medio</option>{paymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</select></label>
           <label className="field-group"><span className="field-label">Referencia</span><input className="text-field" maxLength={180} name="reference" placeholder="Comprobante o número de operación" /></label>

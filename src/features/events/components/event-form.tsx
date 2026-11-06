@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { MoneyInput } from "@/components/ui/money-input";
 
 import { createEventAction, type EventFormState } from "@/features/events/actions";
 
@@ -17,7 +18,7 @@ export function EventForm({ clients }: { clients: ClientOption[] }) {
         <div className="form-grid form-grid--two">
           <label className="field-group field-group--wide"><span className="field-label">Cliente *</span><select className="text-field" defaultValue="" name="clientId" required><option disabled value="">Selecciona un cliente</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.phone ? ` · ${client.phone}` : ""}</option>)}</select></label>
           <label className="field-group"><span className="field-label">Tipo de evento *</span><input className="text-field" maxLength={160} name="occasion" required /></label>
-          <label className="field-group"><span className="field-label">Valor contratado *</span><input className="text-field" inputMode="numeric" min="0" name="agreedPriceCop" required step="1" type="number" /></label>
+          <label className="field-group"><span className="field-label">Valor contratado *</span><MoneyInput className="text-field" name="agreedPriceCop" required /></label>
           <label className="field-group"><span className="field-label">Fecha *</span><input className="text-field" name="eventDate" required type="date" /></label>
           <label className="field-group"><span className="field-label">Hora</span><input className="text-field" name="startTime" type="time" /></label>
           <label className="field-group"><span className="field-label">Tandas *</span><input className="text-field" defaultValue="1" min="0.5" name="durationTandas" required step="0.5" type="number" /><small className="field-help">1 tanda = 1 hora</small></label>
