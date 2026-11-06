@@ -7,6 +7,7 @@ export default defineConfig([
   globalIgnores([
     ".agents/**",
     ".next/**",
+    ".perf/**",
     "coverage/**",
     "playwright-report/**",
     "public/**",
