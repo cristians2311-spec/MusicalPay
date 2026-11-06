@@ -4,7 +4,7 @@ import localFont from "next/font/local";
 
 import "./globals.css";
 
-const manrope = localFont({ src: "./fonts/manrope-variable.ttf", variable: "--font-manrope", display: "swap", weight: "200 800" });
+const manrope = localFont({ src: "./fonts/manrope-variable.woff2", variable: "--font-manrope", display: "swap", weight: "200 800" });
 
 export const metadata: Metadata = {
   title: {

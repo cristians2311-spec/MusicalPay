@@ -24,6 +24,7 @@ function NavigationLink({ item }: { item: NavigationItem }) {
       data-active={active}
       data-compact={Boolean(item.shortLabel)}
       href={item.href}
+      prefetch={false}
       aria-label={item.label}
       aria-current={active ? "page" : undefined}
     >
@@ -59,6 +60,7 @@ export function MobileNavigation() {
         className="nav-link"
         data-active={moreActive || pathname === "/mas"}
         href="/mas"
+        prefetch={false}
         aria-current={moreActive || pathname === "/mas" ? "page" : undefined}
       >
         <Icon name="menu" size={20} />

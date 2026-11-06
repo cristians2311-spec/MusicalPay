@@ -22,9 +22,11 @@ export default async function HomePage() {
     supabase.from("obligations").select("id,beneficiary_type,recognized_amount_cop").eq("band_id", ownerResult.context.bandId).in("status", ["pending", "partial"]),
   ]);
   const obligationIds = (obligations ?? []).map((obligation) => obligation.id);
-  const { data: allocations } = obligationIds.length ? await supabase.from("payment_allocations").select("obligation_id,amount_cop").eq("band_id", ownerResult.context.bandId).in("obligation_id", obligationIds) : { data: [] };
   const clientIds = [...new Set((allEvents ?? []).map((event) => event.client_id))];
-  const { data: clients } = clientIds.length ? await supabase.from("clients").select("id,name").in("id", clientIds) : { data: [] };
+  const [{ data: allocations }, { data: clients }] = await Promise.all([
+    obligationIds.length ? supabase.from("payment_allocations").select("obligation_id,amount_cop").eq("band_id", ownerResult.context.bandId).in("obligation_id", obligationIds) : Promise.resolve({ data: [] }),
+    clientIds.length ? supabase.from("clients").select("id,name").in("id", clientIds) : Promise.resolve({ data: [] }),
+  ]);
   const clientNames = new Map((clients ?? []).map((client) => [client.id, client.name]));
   const collectedByEvent = new Map<number, number>();
   for (const collection of collections ?? []) collectedByEvent.set(collection.event_id, (collectedByEvent.get(collection.event_id) ?? 0) + collection.amount_cop);

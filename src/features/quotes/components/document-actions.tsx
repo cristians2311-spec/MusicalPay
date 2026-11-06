@@ -9,13 +9,15 @@ export function DocumentActions({ quoteId, quoteNumber, title, revisionNumber }:
   const pdfUrl = `/api/cotizaciones/${quoteId}/pdf${revisionNumber ? `?revision=${revisionNumber}` : ""}`;
   const filename = `Cotizacion-COT-${String(quoteNumber).padStart(6, "0")}${revisionNumber ? `-R${revisionNumber}` : ""}.pdf`;
 
-  function downloadPdf(showConfirmation = true) {
+  function downloadPdf(showConfirmation = true, blob?: Blob) {
     const link = document.createElement("a");
-    link.href = pdfUrl;
+    const objectUrl = blob ? URL.createObjectURL(blob) : null;
+    link.href = objectUrl ?? pdfUrl;
     link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
+    if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     if (showConfirmation) setMessage("La descarga del PDF comenzó.");
   }
 
@@ -33,7 +35,7 @@ export function DocumentActions({ quoteId, quoteNumber, title, revisionNumber }:
         setMessage("Documento compartido.");
         return;
       }
-      downloadPdf(false);
+      downloadPdf(false, blob);
       setMessage("Este navegador no permite compartir archivos. El PDF fue descargado para que puedas enviarlo.");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {

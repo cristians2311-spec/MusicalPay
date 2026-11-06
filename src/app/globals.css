@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 @import "./quote-budget.css";
 @import "./quote-document.css";
 @import "./motion.css";
