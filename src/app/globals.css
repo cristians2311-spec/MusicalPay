@@ -207,6 +207,7 @@ details[open] > summary { margin-bottom: 12px; }
 .payment-settled { margin-top: 12px; border-top: 1px solid var(--line); }
 .payment-settled > summary { padding-block: 12px; min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 700; }
 .payment-statement-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.payment-statement-document-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 .payment-statement-download > p { max-width: 34ch; margin: 6px 0 0; }
 .payment-statement-totals { display: grid; gap: 8px; margin: 0; }
 .payment-statement-totals > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px; background: var(--paper); border-radius: 8px; }
