@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 
-import { createClientAction, type ClientFormState } from "@/features/clients/actions";
+import { createClientAction, type ClientFormState, type CreatedClient } from "@/features/clients/actions";
 
 const initialClientFormState: ClientFormState = { status: "idle", message: "" };
 
@@ -11,8 +11,20 @@ function FieldError({ messages }: { messages?: string[] }) {
   return <span className="field-error">{messages[0]}</span>;
 }
 
-export function ClientForm() {
-  const [state, formAction, pending] = useActionState(createClientAction, initialClientFormState);
+export function ClientForm({ onCreated, onCancel, headingId }: {
+  onCreated?: (client: CreatedClient) => void;
+  onCancel?: () => void;
+  headingId?: string;
+} = {}) {
+  const [state, formAction, pending] = useActionState<ClientFormState, FormData>(onCreated ? async (previous, data) => {
+    try {
+      const result = await createClientAction(previous, data);
+      if (result.status === "success") onCreated(result.client);
+      return result;
+    } catch {
+      return { status: "error", message: "No se pudo guardar el cliente. Inténtalo de nuevo." };
+    }
+  } : createClientAction, initialClientFormState);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -20,11 +32,17 @@ export function ClientForm() {
   }, [state]);
 
   return (
-    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form">
+    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form" onSubmit={onCreated ? (event) => {
+      event.preventDefault();
+      if (pending) return;
+      // Keep the entered contact details when the server returns a validation error.
+      const data = new FormData(event.currentTarget);
+      startTransition(() => formAction(data));
+    } : undefined}>
       <div className="form-section-heading">
         <span className="eyebrow">Nuevo registro</span>
-        <h2>Agregar cliente</h2>
-        <p>Guarda lo mínimo. Podrás completar sus datos cuando prepares la cotización.</p>
+        <h2 id={headingId}>Agregar cliente</h2>
+        <p>{onCreated ? "Al guardar, el cliente quedará seleccionado en esta cotización." : "Guarda lo mínimo. Podrás completar sus datos cuando prepares la cotización."}</p>
       </div>
 
       <label className="field-label" htmlFor="client-name">Nombre <span aria-hidden="true">*</span></label>
@@ -41,7 +59,10 @@ export function ClientForm() {
       <FieldError messages={state.errors?.notes} />
 
       {state.message ? <p aria-live="polite" className={`action-message action-message--${state.status}`}>{state.message}</p> : null}
-      <button className="primary-button primary-button--full" disabled={pending} type="submit">{pending ? "Guardando…" : "Guardar cliente"}</button>
+      {onCancel ? <div className="quote-client-dialog__actions">
+        <button className="secondary-button" type="button" disabled={pending} onClick={onCancel}>Cancelar</button>
+        <button className="primary-button" disabled={pending} type="submit">{pending ? "Guardando…" : "Guardar cliente"}</button>
+      </div> : <button className="primary-button primary-button--full" disabled={pending} type="submit">{pending ? "Guardando…" : "Guardar cliente"}</button>}
     </form>
   );
 }

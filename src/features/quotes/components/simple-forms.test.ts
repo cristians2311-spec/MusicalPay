@@ -5,6 +5,7 @@ import { budgetQuoteSchema } from "../budget";
 import { eventExpenseSchema } from "@/features/expenses/domain";
 
 vi.mock("../budget-actions", () => ({ saveBudgetQuoteAction: vi.fn(), refreshQuoteClientsAction: vi.fn(), saveQuoteFormatAction: vi.fn() }));
+vi.mock("@/features/clients/actions", () => ({ createClientAction: vi.fn() }));
 vi.mock("@/features/expenses/actions", () => ({ createEventExpenseAction: vi.fn() }));
 
 import { QuoteForm } from "./quote-form";

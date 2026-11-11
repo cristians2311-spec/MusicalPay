@@ -6,11 +6,12 @@ import { clientSchema, normalizePhone } from "@/features/clients/domain";
 import { requireOwnerContext } from "@/lib/auth/owner-context";
 import { createClient } from "@/lib/supabase/server";
 
-export type ClientFormState = {
-  status: "idle" | "error" | "success";
-  message: string;
-  errors?: Partial<Record<"name" | "phone" | "notes", string[]>>;
-};
+export type CreatedClient = { id: number; name: string; phone: string | null };
+
+export type ClientFormState =
+  | { status: "idle"; message: string; errors?: never }
+  | { status: "error"; message: string; errors?: Partial<Record<"name" | "phone" | "notes", string[]>> }
+  | { status: "success"; message: string; client: CreatedClient; errors?: never };
 
 export async function createClientAction(
   _previousState: ClientFormState,
@@ -43,17 +44,17 @@ export async function createClientAction(
       };
     }
 
-    const { error } = await supabase.from("clients").insert({
+    const { data: client, error } = await supabase.from("clients").insert({
       band_id: owner.bandId,
       name: parsed.data.name,
       phone: parsed.data.phone || null,
       normalized_phone: normalizedPhone,
       notes: parsed.data.notes || null,
-    });
+    }).select("id,name,phone").single();
 
     if (error) throw error;
     revalidatePath("/clientes");
-    return { status: "success", message: "Cliente guardado correctamente." };
+    return { status: "success", message: "Cliente guardado correctamente.", client: { id: Number(client.id), name: client.name, phone: client.phone } };
   } catch (error) {
     return {
       status: "error",

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { MoneyInput } from "@/components/ui/money-input";
+import { ClientForm } from "@/features/clients/components/client-form";
 import { budgetOptionSchema, budgetQuoteSchema, calculateQuoteBudget, quoteBudgetSchema, type BudgetQuote } from "../budget";
 import { refreshQuoteClientsAction, saveBudgetQuoteAction } from "../budget-actions";
 import { formatCop } from "../domain";
@@ -22,8 +23,11 @@ export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: Bu
   const [clients, setClients] = useState(data.clients);
   const [refreshingClients, startRefreshingClients] = useTransition();
   const [clientsMessage, setClientsMessage] = useState("");
+  const [clientFormVersion, setClientFormVersion] = useState(0);
   const [state, action, pending] = useActionState(saveBudgetQuoteAction, { message: "" });
   const heading = useRef<HTMLHeadingElement>(null);
+  const clientDialog = useRef<HTMLDialogElement>(null);
+  const clientDialogTitle = useId();
   useEffect(() => { heading.current?.focus(); }, [step]);
   const reviewTime = fields.startTime ? new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(`2000-01-01T${fields.startTime}:00-05:00`)) : "";
   const payload = { ...fields, quoteId: initial?.quoteId, baseRevisionNumber: initial?.baseRevisionNumber ?? 0, options };
@@ -48,7 +52,7 @@ export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: Bu
     setStep((current) => Math.min(current + 1, 3));
   }
 
-  return <form aria-busy={pending} action={action} className="quote-form quote-wizard" noValidate onSubmit={(event) => {
+  return <><form aria-busy={pending} action={action} className="quote-form quote-wizard" noValidate onSubmit={(event) => {
     if (step !== 3) { event.preventDefault(); next(); }
   }}>
     <input name="payload" type="hidden" value={JSON.stringify(payload)} />
@@ -68,7 +72,14 @@ export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: Bu
         </>}
       </article>)}{step === 0 ? <button className="secondary-button" type="button" disabled={options.length >= 5} onClick={() => setOptions((current) => [...current, { ...createOption(), name: `Alternativa ${current.length + 1}` }])}>Agregar alternativa ({options.length}/5)</button> : null}</div> : null}
       {step === 2 ? <div className="form-grid form-grid--two">
-        <div className="field-group field-group--wide"><label className="field-group"><span className="field-label">Cliente *</span><select className="text-field" value={fields.clientId} onChange={(event) => changeField("clientId", event.target.value)}><option value="">Selecciona un cliente</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.phone ? ` · ${client.phone}` : ""}</option>)}</select></label><div className="quote-revision-links"><Link className="text-link" href="/clientes" target="_blank" rel="noopener noreferrer">Crear o administrar clientes</Link><button className="quiet-button" type="button" aria-busy={refreshingClients} disabled={refreshingClients} onClick={() => startRefreshingClients(async () => { try { const result = await refreshQuoteClientsAction(); if (result.clients) setClients(result.clients); setClientsMessage(result.message); } catch { setClientsMessage("No se pudo actualizar la lista. Inténtalo nuevamente."); } })}>{refreshingClients ? "Actualizando…" : "Actualizar clientes"}</button></div>{clientsMessage ? <p role="status">{clientsMessage}</p> : null}</div>
+        <div className="field-group field-group--wide">
+          <label className="field-group"><span className="field-label">Cliente *</span><select className="text-field" value={fields.clientId} onChange={(event) => changeField("clientId", event.target.value)}><option value="">Selecciona un cliente</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.phone ? ` · ${client.phone}` : ""}</option>)}</select></label>
+          <div className="quote-client-actions">
+            <button className="secondary-button" type="button" aria-haspopup="dialog" disabled={refreshingClients} onClick={() => clientDialog.current?.showModal()}>Crear cliente</button>
+            <button className="quiet-button" type="button" aria-busy={refreshingClients} disabled={refreshingClients} onClick={() => startRefreshingClients(async () => { try { const result = await refreshQuoteClientsAction(); if (result.clients) setClients(result.clients); setClientsMessage(result.message); } catch { setClientsMessage("No se pudo actualizar la lista. Inténtalo nuevamente."); } })}>{refreshingClients ? "Actualizando…" : "Actualizar clientes"}</button>
+          </div>
+          <div role="status">{clientsMessage}</div>
+        </div>
         <label className="field-group"><span className="field-label">Fecha *</span><input className="text-field" type="date" value={fields.eventDate} onInput={(event) => changeField("eventDate", event.currentTarget.value)} onChange={(event) => changeField("eventDate", event.target.value)} /></label>
         <label className="field-group"><span className="field-label">Hora de Colombia</span><input className="text-field" type="time" value={fields.startTime} onInput={(event) => changeField("startTime", event.currentTarget.value)} onChange={(event) => changeField("startTime", event.target.value)} /></label>
         <label className="field-group"><span className="field-label">Lugar *</span><input className="text-field" value={fields.venue} maxLength={180} onChange={(event) => changeField("venue", event.target.value)} /></label>
@@ -78,5 +89,19 @@ export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: Bu
     </section>
     {error || state.message ? <p role="alert" className="action-message action-message--error">{error || state.message}</p> : null}
     <div className="sticky-form-actions"><Link className="text-link" href="/cotizaciones">Salir</Link>{step > 0 ? <button className="secondary-button" type="button" disabled={pending} onClick={() => { setError(""); setStep(step - 1); }}>Anterior</button> : null}{step < 3 ? <button key="next-step" className="primary-button" type="button" onClick={next}>Continuar</button> : <button key="save-quote" className="primary-button" type="submit" disabled={pending}>{pending ? "Guardando…" : initial?.quoteId ? "Guardar nueva revisión" : "Guardar borrador"}</button>}</div>
-  </form>;
+  </form>
+    {step === 2 ? <dialog className="form-panel quote-client-dialog" ref={clientDialog} aria-labelledby={clientDialogTitle}
+      onCancel={(event) => {
+        if (event.currentTarget.querySelector('form[aria-busy="true"]')) event.preventDefault();
+      }}
+      onClose={() => setClientFormVersion((version) => version + 1)}>
+      <ClientForm key={clientFormVersion} headingId={clientDialogTitle} onCancel={() => clientDialog.current?.close()} onCreated={(client) => {
+        setClients((current) => [...current.filter((item) => item.id !== client.id), client].sort((a, b) => a.name.localeCompare(b.name, "es-CO")));
+        changeField("clientId", String(client.id));
+        setError("");
+        setClientsMessage("Cliente creado y seleccionado.");
+        clientDialog.current?.close();
+      }} />
+    </dialog> : null}
+  </>;
 }
