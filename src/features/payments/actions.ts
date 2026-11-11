@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { paymentSchema } from "@/features/payments/domain";
+import { getMemberObligations } from "@/features/payments/member-account-data";
+import { toEventDebt } from "@/features/payments/member-accounts";
 import { requireOwnerContext } from "@/lib/auth/owner-context";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,11 +28,16 @@ export async function createPaymentAction(
     const owner = await requireOwnerContext();
     const supabase = await createClient();
     if (!owner.bandId) return { status: "error", message: "No se encontró la agrupación." };
+    const obligationIds = [...new Set(parsed.data.obligationIds)];
+    const debts = await getMemberObligations(supabase, owner.bandId, parsed.data.memberId, obligationIds);
+    if (debts.length !== obligationIds.length || debts.some((debt) => (toEventDebt(debt)?.pendingCop ?? 0) <= 0)) {
+      return { status: "error", message: "Las deudas seleccionadas cambiaron. Actualiza la página antes de registrar el pago." };
+    }
     const { error } = await supabase.rpc("register_member_payment", {
       requested_idempotency_key: crypto.randomUUID(),
       requested_member_id: parsed.data.memberId,
       requested_notes: parsed.data.notes,
-      requested_obligation_ids: [...new Set(parsed.data.obligationIds)],
+      requested_obligation_ids: obligationIds,
       requested_paid_on: parsed.data.paidOn,
       requested_payment_method_id: parsed.data.paymentMethodId,
       requested_reference: parsed.data.reference,
@@ -40,6 +47,8 @@ export async function createPaymentAction(
     return { status: "error", message: "No fue posible registrar el pago. Actualiza la página e inténtalo de nuevo." };
   }
   revalidatePath("/pagos");
+  revalidatePath("/pagos/nuevo");
+  revalidatePath(`/pagos/${parsed.data.memberId}`);
   revalidatePath("/inicio");
   redirect("/pagos?creado=1");
 }

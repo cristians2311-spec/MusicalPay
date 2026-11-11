@@ -66,6 +66,71 @@ try {
   await assert.rejects(db.query("select public.assign_budget_member($1,$2,1,140000)", [eventId, people[0].id]), /realizado|cambios/i);
   await assert.rejects(save({ ...payload, baseRevisionNumber: 2 }, quoteId), /aceptada|revis/i);
   process.stdout.write("✓ Presupuesto, pérdida, aislamiento, revisiones, traslado y nómina verificados con RLS real.\n");
+
+  const { id: musician } = (await db.query("insert into public.members(band_id,name) values (1,'Luis Pérez') returning id")).rows[0];
+  const { id: method } = (await db.query("insert into public.payment_methods(band_id,name) values (1,'Efectivo') returning id")).rows[0];
+  async function presentation(date, fee) {
+    const { id } = (await db.query(`
+      insert into public.events(band_id,client_id,event_number,occasion,agreed_price_cop,event_date,half_tanda_units,venue)
+      values (1,1,public.next_document_number('event'),'Presentación de prueba',300000,$1,2,'Salón de prueba') returning id
+    `, [date])).rows[0];
+    await db.query("insert into public.event_participations(band_id,event_id,member_id,agreed_fee_cop) values (1,$1,$2,$3)", [id, musician, fee]);
+    return id;
+  }
+  const first = await presentation("2026-11-07", 90_000);
+  const second = await presentation("2026-11-08", 80_000);
+  const third = await presentation("2026-11-09", 115_000);
+  const cancelled = await presentation("2026-11-10", 75_000);
+  await db.query("select public.cancel_event($1,'Prueba de cancelación')", [cancelled]);
+  await assert.rejects(db.query("select public.finish_event($1)", [cancelled]), /cancelled/i);
+  const ledger = async () => (await db.query(`
+    select o.id, o.status, o.recognized_amount_cop::int as generated,
+      coalesce(sum(a.amount_cop),0)::int as paid,
+      (o.recognized_amount_cop-coalesce(sum(a.amount_cop),0))::int as pending
+    from public.obligations o left join public.payment_allocations a on a.obligation_id=o.id
+    where o.member_id=$1 group by o.id order by o.recognized_on
+  `, [musician])).rows;
+  assert.deepEqual(await ledger(), []);
+  await db.query("select public.finish_event($1)", [first]);
+  await db.query("select public.finish_event($1)", [first]);
+  assert.deepEqual((await ledger()).map(({ pending }) => pending), [90_000]);
+  for (const id of [second, third]) await db.query("select public.finish_event($1)", [id]);
+  await assert.rejects(db.query("select public.cancel_event($1,'Ya realizado')", [first]), /performed/i);
+  const obligations = (await ledger()).map(({ id }) => id);
+
+  // Represent a previously imported partial payment. The existing UI and
+  // register_member_payment only settle the full remaining balance selected.
+  await db.exec("reset role");
+  await db.query(`
+    with imported as (
+      insert into public.payments(band_id,payment_number,beneficiary_type,member_id,amount_cop,paid_on,payment_method_id,idempotency_key)
+      values(1,public.next_document_number('payment'),'member',$1,40000,'2026-11-11',$2,gen_random_uuid()) returning id
+    )
+    insert into public.payment_allocations(band_id,payment_id,obligation_id,amount_cop)
+    select 1,id,$3,40000 from imported
+  `, [musician, method, obligations[0]]);
+  await db.exec("set role authenticated");
+  assert.deepEqual((await ledger()).map(({ status, pending }) => [status, pending]), [["partial", 50_000], ["pending", 80_000], ["pending", 115_000]]);
+  const pay = async (ids) => (await db.query("select public.register_member_payment($1,$2::bigint[],'2026-11-11',$3,'','',gen_random_uuid()) as id", [musician, ids, method])).rows[0].id;
+  const grouped = await pay(obligations.slice(0, 2));
+  const applied = (await db.query("select amount_cop::int as amount from public.payment_allocations where payment_id=$1 order by obligation_id", [grouped])).rows;
+  assert.deepEqual(applied.map(({ amount }) => amount), [50_000, 80_000]);
+  assert.deepEqual((await ledger()).map(({ pending }) => pending), [0, 0, 115_000]);
+  await pay(obligations.slice(2));
+  assert.equal((await ledger()).reduce((sum, row) => sum + row.pending, 0), 0);
+  await assert.rejects(pay(obligations.slice(2)), /no longer payable/i);
+  assert.equal((await db.query("select count(*)::int as n from public.payments where member_id=$1", [musician])).rows[0].n, 3);
+
+  await db.exec(`
+    reset role;
+    insert into auth.users values ('00000000-0000-4000-8000-000000000002','other@example.com');
+    insert into public.app_users(user_id,band_id) values ('00000000-0000-4000-8000-000000000002',2);
+    select set_config('test.uid','00000000-0000-4000-8000-000000000002',false);
+    set role authenticated;
+  `);
+  assert.deepEqual(await ledger(), []);
+  assert.equal((await db.query("select count(*)::int as n from public.payments where member_id=$1", [musician])).rows[0].n, 0);
+  process.stdout.write("✓ Nómina de tres eventos: cancelación, abono parcial, pago agrupado, liquidación e historial aislado.\n");
 } finally {
   await db.close();
 }
