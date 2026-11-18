@@ -6,14 +6,17 @@ const setCookies = vi.hoisted(() => ({ value: undefined as SetAllCookies | undef
 vi.mock("@supabase/ssr", () => ({
   createServerClient: (_url: string, _key: string, options: { cookies: { setAll: SetAllCookies } }) => {
     setCookies.value = options.cookies.setAll;
-    return {};
+    return { auth: { getUser: async () => ({ data: { user: null }, error: null }) } };
   },
 }));
 vi.mock("@/lib/env", () => ({
   getSupabaseConfig: () => ({ supabaseUrl: "http://localhost", supabasePublishableKey: "test" }),
+  hasSupabaseConfig: () => true,
 }));
+vi.mock("@/lib/server-env", () => ({ getAuthorizedOwnerEmail: () => "owner@example.com" }));
 
 import { createRequestAuth, preventSessionCaching, redirectSession } from "./session-response";
+import { updateSession } from "./proxy";
 
 describe("respuestas de sesión", () => {
   it("conserva cambios de cookies y cabeceras del SDK al redirigir", async () => {
@@ -41,5 +44,12 @@ describe("respuestas de sesión", () => {
     const response = preventSessionCaching(NextResponse.next());
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(response.headers.get("Pragma")).toBe("no-cache");
+  });
+
+  it("entrega al proxy de Next una URL absoluta para redirigir desde una ruta privada", async () => {
+    const response = await updateSession(new NextRequest("http://127.0.0.1:3126/inicio"));
+    expect(response.status).toBe(303);
+    expect(new URL(response.headers.get("Location") ?? "").pathname).toBe("/iniciar-sesion");
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
   });
 });
