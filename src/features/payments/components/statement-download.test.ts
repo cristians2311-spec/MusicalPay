@@ -1,20 +1,26 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { messages, refresh } = vi.hoisted(() => ({ messages: [] as unknown[], refresh: vi.fn() }));
+const { messages, refresh, state, render } = vi.hoisted(() => ({
+  messages: [] as unknown[], refresh: vi.fn(), state: [] as unknown[], render: { index: 0 },
+}));
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
-  useState: (initial: unknown) => [initial, (next: unknown) => messages.push(next)],
+  useState: (initial: unknown) => {
+    const index = render.index++;
+    if (!(index in state)) state[index] = initial;
+    return [state[index], (next: unknown) => { state[index] = next; messages.push(next); }];
+  },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 import { StatementDownload } from "./statement-download";
 
-function findShareButton(tree: ReactNode): (() => Promise<void>) | undefined {
+function findShareButton(tree: ReactNode, label: string): (() => Promise<void>) | undefined {
   for (const node of Children.toArray(tree)) {
     if (!isValidElement<{ children?: ReactNode; onClick?: () => Promise<void> }>(node)) continue;
-    if (node.type === "button" && Children.toArray(node.props.children).includes("Compartir estado de cuenta")) return node.props.onClick;
-    const child = findShareButton(node.props.children);
+    if (node.type === "button" && Children.toArray(node.props.children).includes(label)) return node.props.onClick;
+    const child = findShareButton(node.props.children, label);
     if (child) return child;
   }
 }
@@ -25,6 +31,7 @@ describe("compartir estado de cuenta", () => {
 
   beforeEach(() => {
     messages.length = 0;
+    state.length = 0;
     refresh.mockClear();
     link.click.mockClear();
     vi.useFakeTimers();
@@ -36,8 +43,9 @@ describe("compartir estado de cuenta", () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-  async function share() {
-    const click = findShareButton(StatementDownload({ memberId: 2, version: "actual" }));
+  async function share(label = "Compartir estado de cuenta") {
+    render.index = 0;
+    const click = findShareButton(StatementDownload({ memberId: 2, version: "actual" }), label);
     expect(click).toBeDefined();
     await click?.();
   }
@@ -46,6 +54,8 @@ describe("compartir estado de cuenta", () => {
     const nativeShare = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { share: nativeShare, canShare: () => true });
     await share();
+    expect(nativeShare).not.toHaveBeenCalled();
+    await share("Abrir menú de compartir");
     expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/pagos/2/pdf?version=actual", { cache: "no-store" });
     const data = nativeShare.mock.calls[0]?.[0];
     const file = data?.files?.[0];
@@ -65,6 +75,7 @@ describe("compartir estado de cuenta", () => {
   it("usa la descarga si el navegador bloquea el menú nativo", async () => {
     vi.stubGlobal("navigator", { share: vi.fn().mockRejectedValue(new DOMException("Bloqueado", "NotAllowedError")) });
     await share();
+    await share("Abrir menú de compartir");
     expect(fetch).toHaveBeenCalledOnce();
     expect(link.click).toHaveBeenCalledOnce();
   });
@@ -72,6 +83,7 @@ describe("compartir estado de cuenta", () => {
   it("no descarga ni envía nada al cancelar el menú de compartir", async () => {
     vi.stubGlobal("navigator", { share: vi.fn().mockRejectedValue(new DOMException("Cancelado", "AbortError")) });
     await share();
+    await share("Abrir menú de compartir");
     expect(link.click).not.toHaveBeenCalled();
     expect(messages).toContain("No se compartió el estado de cuenta.");
   });

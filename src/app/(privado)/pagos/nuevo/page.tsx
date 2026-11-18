@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { randomUUID } from "node:crypto";
 
 import { PaymentForm } from "@/features/payments/components/payment-form";
 import { getMemberAccounts, parseMemberId } from "@/features/payments/member-account-data";
@@ -21,5 +22,5 @@ export default async function NewPaymentPage({ searchParams }: { searchParams: P
   const requestedMember = typeof musico === "string" ? parseMemberId(musico) : null;
   const initialMemberId = payable.some(({ id }) => id === requestedMember) ? String(requestedMember) : "";
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
-  return <div className="page-stack"><section className="page-heading"><div><span className="eyebrow">Pagos / Nuevo</span><h1>Nuevo pago</h1><p>Paga varias presentaciones del mismo músico en una sola operación.</p></div><Link className="text-link" href="/pagos">Volver</Link></section><PaymentForm accounts={payable} initialMemberId={initialMemberId} paymentMethods={methods.data} today={today} /></div>;
+  return <div className="page-stack"><section className="page-heading"><div><span className="eyebrow">Pagos / Nuevo</span><h1>Nuevo pago</h1><p>Paga varias presentaciones del mismo músico en una sola operación.</p></div><Link className="text-link" href="/pagos">Volver</Link></section><PaymentForm accounts={payable} idempotencyKey={randomUUID()} initialMemberId={initialMemberId} paymentMethods={methods.data} today={today} /></div>;
 }

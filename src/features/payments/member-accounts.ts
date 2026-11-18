@@ -1,12 +1,17 @@
 import { remainingObligation } from "./domain";
 
+export { formatPaymentDate } from "@/lib/formatting";
+
 type Member = { id: number; name: string };
 type Allocation = { payment_id: number; amount_cop: number };
 export type MemberObligation = {
   id: number;
   member_id: number;
   recognized_amount_cop: number;
-  event: { id: number; event_number: number; occasion: string; event_date: string; operational_status: string } | null;
+  event: {
+    id: number; event_number: number; occasion: string; event_date: string; operational_status: string;
+    venue?: string | null; client?: { name: string } | null;
+  } | null;
   allocations: Allocation[];
 };
 
@@ -17,6 +22,7 @@ export type EventDebt = {
   eventId: number;
   code: string;
   title: string;
+  clientAndVenue?: string;
   date: string;
   generatedCop: number;
   paidCop: number;
@@ -41,11 +47,6 @@ export type StatementPayment = { id: number; number: number; date: string; amoun
 export type MemberStatement = MemberAccount & { payments: StatementPayment[] };
 export type PayableAccount = Member & { pendingCop: number; debts: Pick<EventDebt, "obligationId" | "code" | "title" | "date" | "pendingCop">[] };
 
-const dateFormat = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "America/Bogota" });
-export function formatPaymentDate(date: string) {
-  return dateFormat.format(new Date(`${date}T12:00:00-05:00`));
-}
-
 export function toEventDebt(row: MemberObligation): EventDebt | null {
   const { event, allocations } = row;
   if (!event || event.operational_status !== "performed") return null;
@@ -53,10 +54,11 @@ export function toEventDebt(row: MemberObligation): EventDebt | null {
   const paidCop = allocations.reduce((sum, allocation) => sum + Number(allocation.amount_cop), 0);
   const pendingCop = remainingObligation(generatedCop, paidCop);
   const state = generatedCop === 0 ? "zero" : pendingCop === 0 ? "paid" : paidCop > 0 ? "partial" : "pending";
+  const clientAndVenue = [event.client?.name.trim(), event.venue?.trim()].filter(Boolean).join(" - ");
   return {
     obligationId: Number(row.id), eventId: Number(event.id),
     code: `EV-${String(event.event_number).padStart(4, "0")}`, title: event.occasion, date: event.event_date,
-    generatedCop, paidCop, pendingCop, state, allocations,
+    clientAndVenue: clientAndVenue || undefined, generatedCop, paidCop, pendingCop, state, allocations,
   };
 }
 

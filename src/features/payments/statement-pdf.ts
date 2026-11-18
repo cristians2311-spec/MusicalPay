@@ -1,5 +1,6 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont } from "pdf-lib";
 import { formatCop } from "@/features/quotes/domain";
+import { embedPdfFonts, normalizePdfText, validatePdfText } from "@/lib/pdf-fonts";
 import { debtStateLabels, formatPaymentDate, type MemberStatement } from "./member-accounts";
 
 const width = 595.28;
@@ -19,14 +20,13 @@ export async function generateStatementPdf(statement: MemberStatement, issuedAt:
   pdf.setTitle(title);
   pdf.setCreator("MusicalPay");
   pdf.setCreationDate(issuedAt);
-  const [regular, bold] = await Promise.all([pdf.embedFont(StandardFonts.Helvetica), pdf.embedFont(StandardFonts.HelveticaBold)]);
+  const [regular, bold] = await embedPdfFonts(pdf);
+  validatePdfText([["musico", statement.name, bold], ...statement.events.map((event) => ["presentacion", event.title, bold] as const)]);
   const logo = logoBytes ? await pdf.embedPng(logoBytes) : null;
-  const charset = new Set(regular.getCharacterSet());
-  const clean = (value: string) => Array.from(value.normalize("NFC").replace(/\s+/g, " "), (char) => charset.has(char.codePointAt(0)!) ? char : "?").join("");
   const wrap = (value: string, max: number, size = 10, font = regular) => {
     const lines: string[] = [];
     let current = "";
-    for (const word of clean(value).trim().split(" ")) {
+    for (const word of normalizePdfText(value).trim().split(" ")) {
       const next = current ? `${current} ${word}` : word;
       if (font.widthOfTextAtSize(next, size) <= max) { current = next; continue; }
       if (current) lines.push(current);
@@ -46,10 +46,10 @@ export async function generateStatementPdf(statement: MemberStatement, issuedAt:
   let page = pdf.addPage([width, height]);
   let y = 0;
   function text(value: string, x: number, baseline: number, size = 10, font: PDFFont = regular, color = ink) {
-    page.drawText(clean(value), { x, y: baseline, size, font, color });
+    page.drawText(normalizePdfText(value), { x, y: baseline, size, font, color });
   }
   function alignRight(value: string, x: number, baseline: number, size = 10, font = regular, color = ink) {
-    text(value, x - font.widthOfTextAtSize(clean(value), size), baseline, size, font, color);
+    text(value, x - font.widthOfTextAtSize(normalizePdfText(value), size), baseline, size, font, color);
   }
   function rule(at: number) {
     page.drawLine({ start: { x: left, y: at }, end: { x: right, y: at }, thickness: 0.6, color: line });

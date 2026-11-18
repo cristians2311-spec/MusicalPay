@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 
-import { createMemberAction, type MemberFormState } from "@/features/members/actions";
+import { createMemberAction, type CreatedMember, type MemberFormState } from "@/features/members/actions";
 
 type RoleOption = {
   id: number;
@@ -16,9 +16,20 @@ function FieldError({ messages }: { messages?: string[] }) {
   return <span className="field-error">{messages[0]}</span>;
 }
 
-export function MemberForm({ roles }: { roles: RoleOption[] }) {
-  const [state, formAction, pending] = useActionState(
-    createMemberAction,
+export function MemberForm({ roles, inline }: {
+  roles: RoleOption[];
+  inline?: { headingId: string; onCreated: (member: CreatedMember) => void; onCancel: () => void };
+}) {
+  const [state, formAction, pending] = useActionState<MemberFormState, FormData>(
+    inline ? async (previous, data) => {
+      try {
+        const result = await createMemberAction(previous, data);
+        if (result.status === "success") inline.onCreated(result.member);
+        return result;
+      } catch {
+        return { status: "error", message: "No se pudo guardar el músico. Inténtalo nuevamente." };
+      }
+    } : createMemberAction,
     initialMemberFormState,
   );
   const formRef = useRef<HTMLFormElement>(null);
@@ -28,11 +39,16 @@ export function MemberForm({ roles }: { roles: RoleOption[] }) {
   }, [state]);
 
   return (
-    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form">
+    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form" onSubmit={inline ? (event) => {
+      event.preventDefault();
+      if (pending) return;
+      const data = new FormData(event.currentTarget);
+      startTransition(() => formAction(data));
+    } : undefined}>
       <div className="form-section-heading">
         <span className="eyebrow">Nuevo integrante</span>
-        <h2>Agregar músico</h2>
-        <p>Asigna todos los roles que esta persona puede cubrir en una presentación.</p>
+        <h2 id={inline?.headingId}>{inline ? "Registrar músico" : "Agregar músico"}</h2>
+        <p>{inline ? "Al guardar, el músico quedará seleccionado en esta fila." : "Asigna todos los roles que esta persona puede cubrir en una presentación."}</p>
       </div>
 
       <label className="field-label" htmlFor="member-name">
@@ -78,14 +94,17 @@ export function MemberForm({ roles }: { roles: RoleOption[] }) {
         <legend className="field-label">
           Roles <span aria-hidden="true">*</span>
         </legend>
-        <div className="role-picker__options">
+        {inline ? <>
+          <p>{roles.map((role) => role.name).join(" + ")}</p>
+          {roles.map((role) => <input key={role.id} name="roleIds" type="hidden" value={role.id} />)}
+        </> : <div className="role-picker__options">
           {roles.map((role) => (
             <label className="role-option" key={role.id}>
               <input name="roleIds" type="checkbox" value={role.id} />
               <span>{role.name}</span>
             </label>
           ))}
-        </div>
+        </div>}
         <FieldError messages={state.errors?.roleIds} />
       </fieldset>
 
@@ -106,13 +125,12 @@ export function MemberForm({ roles }: { roles: RoleOption[] }) {
           {state.message}
         </p>
       ) : null}
-      <button
-        className="primary-button primary-button--full"
-        disabled={pending || roles.length === 0}
-        type="submit"
-      >
+      {inline ? <div className="quote-entry-dialog__actions">
+        <button className="secondary-button" type="button" disabled={pending} onClick={inline.onCancel}>Cancelar</button>
+        <button className="primary-button" type="submit" disabled={pending || roles.length === 0}>{pending ? "Guardando…" : "Guardar músico"}</button>
+      </div> : <button className="primary-button primary-button--full" type="submit" disabled={pending || roles.length === 0}>
         {pending ? "Guardando…" : "Guardar músico"}
-      </button>
+      </button>}
     </form>
   );
 }

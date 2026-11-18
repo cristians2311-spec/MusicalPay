@@ -59,7 +59,7 @@ export function ClientForm({ onCreated, onCancel, headingId }: {
       <FieldError messages={state.errors?.notes} />
 
       {state.message ? <p aria-live="polite" className={`action-message action-message--${state.status}`}>{state.message}</p> : null}
-      {onCancel ? <div className="quote-client-dialog__actions">
+      {onCancel ? <div className="quote-entry-dialog__actions">
         <button className="secondary-button" type="button" disabled={pending} onClick={onCancel}>Cancelar</button>
         <button className="primary-button" disabled={pending} type="submit">{pending ? "Guardando…" : "Guardar cliente"}</button>
       </div> : <button className="primary-button primary-button--full" disabled={pending} type="submit">{pending ? "Guardando…" : "Guardar cliente"}</button>}

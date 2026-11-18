@@ -7,10 +7,10 @@ import path from 'node:path';
 import ts from 'typescript';
 
 mkdirSync('.perf/pdf', { recursive: true });
-for (const name of ['domain', 'pdf']) {
-  const source = readFileSync(`src/features/quotes/${name}.ts`, 'utf8');
+for (const [name, file] of [['formatting', 'src/lib/formatting.ts'], ['pdf-fonts', 'src/lib/pdf-fonts.ts'], ['domain', 'src/features/quotes/domain.ts'], ['pdf', 'src/features/quotes/pdf.ts']]) {
+  const source = readFileSync(file, 'utf8');
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-  writeFileSync(`.perf/pdf/${name}.mjs`, outputText.replace('from "./domain"', 'from "./domain.mjs"'));
+  writeFileSync(`.perf/pdf/${name}.mjs`, outputText.replace('from "./domain"', 'from "./domain.mjs"').replace('from "@/lib/formatting"', 'from "./formatting.mjs"').replace('from "@/lib/pdf-fonts"', 'from "./pdf-fonts.mjs"'));
 }
 const { generateQuotePdf } = await import(pathToFileURL(path.resolve('.perf/pdf/pdf.mjs')).href);
 const fixture = {

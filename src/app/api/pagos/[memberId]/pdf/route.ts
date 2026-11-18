@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getOwnedMemberStatement, parseMemberId, statementVersion } from "@/features/payments/member-account-data";
 import { generateStatementPdf } from "@/features/payments/statement-pdf";
+import { PdfTextError } from "@/lib/pdf-fonts";
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ memb
       ...privateHeaders, "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="Estado-de-cuenta-${memberId}.pdf"`,
     } });
-  } catch {
+  } catch (error) {
+    if (error instanceof PdfTextError) return errorResponse(error.message, 422);
     return errorResponse("No fue posible generar el estado de cuenta.", 500);
   }
 }

@@ -10,7 +10,7 @@ import { formatCop } from "@/features/quotes/domain";
 export default async function MemberStatementPage({ params }: { params: Promise<{ memberId: string }> }) {
   const memberId = parseMemberId((await params).memberId);
   if (memberId === null) notFound();
-  const result = await getOwnedMemberStatement(memberId);
+  const result = await getOwnedMemberStatement(memberId, { includeClientAndVenue: true });
   if (result.status !== "ok") notFound();
   const { statement } = result;
 
@@ -37,7 +37,7 @@ export default async function MemberStatementPage({ params }: { params: Promise<
       <div className="section-heading"><div><span className="eyebrow">Del más reciente al más antiguo</span><h2>Presentaciones realizadas</h2></div></div>
       {statement.events.length ? <ul className="payment-statement-list">{statement.events.map((event) => (
         <li className="payment-statement-row" key={event.obligationId}>
-          <div className="record-row__body"><strong>{event.title}</strong><small>{event.code} · {formatPaymentDate(event.date)}</small>
+          <div className="record-row__body"><strong>{event.clientAndVenue ?? event.title}</strong><small>{event.code} · {formatPaymentDate(event.date)}</small>
             <span className={`status-chip status-chip--${event.state === "pending" ? "draft" : event.state === "partial" ? "sent" : "accepted"}`}>{debtStateLabels[event.state]}</span>
           </div>
           <dl className="payment-row-amounts">

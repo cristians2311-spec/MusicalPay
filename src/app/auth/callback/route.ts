@@ -1,51 +1,55 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 
+import type { OAuthFailureReason } from "@/features/auth/oauth-result";
 import { hasSupabaseConfig } from "@/lib/env";
+import { logOperationalFailure } from "@/lib/operational-log";
 import { getAuthorizedOwnerEmail } from "@/lib/server-env";
-import { createClient } from "@/lib/supabase/server";
+import { createRequestAuth, preventSessionCaching, redirectSession } from "@/lib/supabase/session-response";
 
-function getOAuthFailureUrl(request: NextRequest, reason: string) {
-  const url = new URL("/iniciar-sesion", request.url);
-  url.searchParams.set("error", "oauth");
-  url.searchParams.set("motivo", reason);
-  return url;
+function oauthFailureResponse(reason: OAuthFailureReason) {
+  if (reason !== "cancelled") logOperationalFailure("oauth_callback", reason);
+  const query = new URLSearchParams({ error: "oauth", motivo: reason });
+  return redirectSession(`/iniciar-sesion?${query}`);
 }
 
 export async function GET(request: NextRequest) {
   if (!hasSupabaseConfig()) {
-    return NextResponse.redirect(new URL("/iniciar-sesion?estado=sin-configurar", request.url));
+    return preventSessionCaching(redirectSession("/iniciar-sesion?estado=sin-configurar"));
   }
 
   const code = request.nextUrl.searchParams.get("code");
   if (!code) {
-    const providerError =
-      request.nextUrl.searchParams.get("error_code") ??
-      request.nextUrl.searchParams.get("error") ??
-      "missing_code";
-    return NextResponse.redirect(getOAuthFailureUrl(request, providerError));
+    const reason = request.nextUrl.searchParams.get("error") === "access_denied" ? "cancelled" : "missing_code";
+    return preventSessionCaching(oauthFailureResponse(reason));
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) {
-    const reason =
-      error.code ?? (error.message === "fetch failed" ? "network" : "exchange_failed");
-    return NextResponse.redirect(
-      getOAuthFailureUrl(request, reason),
-    );
+  const { client, respond } = createRequestAuth(request);
+  const { data: { user }, error } = await client.auth.exchangeCodeForSession(code);
+  if (error || !user) {
+    const reason = error?.name === "AuthRetryableFetchError" || (error?.status ?? 0) >= 500
+      ? "network"
+      : "exchange_failed";
+    return respond(oauthFailureResponse(reason));
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
   const allowedEmail = getAuthorizedOwnerEmail();
-  const currentEmail = user?.email?.toLocaleLowerCase("en-US") ?? null;
-
-  if (!allowedEmail || currentEmail !== allowedEmail) {
-    await supabase.auth.signOut({ scope: "local" });
-    return NextResponse.redirect(new URL("/acceso-no-autorizado", request.url));
+  if (!allowedEmail || user.email?.toLowerCase() !== allowedEmail) {
+    await client.auth.signOut({ scope: "local" });
+    return respond(redirectSession("/acceso-no-autorizado"));
   }
 
-  return NextResponse.redirect(new URL("/inicio", request.url));
-}
+  const { data: owner, error: ownerError } = await client
+    .from("app_users")
+    .select("band_id")
+    .eq("user_id", user.id)
+    .eq("role", "owner")
+    .eq("is_active", true)
+    .maybeSingle();
+  if (ownerError || !owner) {
+    await client.auth.signOut({ scope: "local" });
+    const reason = ownerError ? "network" : "owner_profile";
+    return respond(oauthFailureResponse(reason));
+  }
 
+  return respond(redirectSession("/inicio"));
+}

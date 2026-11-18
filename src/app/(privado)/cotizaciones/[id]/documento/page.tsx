@@ -17,7 +17,7 @@ export default async function QuoteDocumentPage({ params, searchParams }: { para
   const dateFormat = new Intl.DateTimeFormat("es-CO", { dateStyle: "long", timeZone: "America/Bogota" });
   const address = optionalDisplayText(data.address);
   return <div className="quote-document-page">
-    <DocumentActions quoteId={data.quoteId} quoteNumber={data.quoteNumber} revisionNumber={data.revisionNumber} title={`Cotización COT-${data.quoteNumber}`} />
+    <DocumentActions quoteId={data.quoteId} quoteNumber={data.quoteNumber} revisionNumber={data.revisionNumber} title={`Cotización COT-${data.quoteNumber}`} showPreview={Boolean(data.issuedDocumentId)} />
     <article className="quote-document">
       <header className="quote-document__header"><div><Image alt="Cristian Santiago Music" height={86} src="/brand/cristian-santiago-music.png" width={86} /><div><span>Cristian Santiago Music</span><h1>Cotización</h1></div></div><strong>COT-{String(data.quoteNumber).padStart(6, "0")}<small> · R{data.revisionNumber}</small></strong></header>
       <section className="quote-document__intro"><span>Preparada para</span><h2>{data.clientName}</h2>{data.clientPhone ? <p>{data.clientPhone}</p> : null}</section>

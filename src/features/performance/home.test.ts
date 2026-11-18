@@ -1,55 +1,43 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isValidElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/owner-context", () => ({ findOwnerContext: async () => ({ context: { bandId: 1, userId: "test-owner" } }) }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from }) }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc }) }));
 import HomePage from "@/app/(privado)/inicio/page";
-
-function visibleText(node: ReactNode): string {
-  if (Array.isArray(node)) return node.map(visibleText).join(" ");
-  if (isValidElement<{ children?: ReactNode }>(node)) return visibleText(node.props.children);
-  return typeof node === "string" || typeof node === "number" ? String(node) : "";
-}
 
 describe("lecturas del inicio", () => {
   afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); });
-  it("una asignación de pagos lenta no retrasa la consulta independiente de clientes", async () => {
+
+  it("recibe el resumen de Inicio en una consulta y muestra los saldos", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-06T12:00:00-05:00"));
-    const rows: Record<string, unknown[]> = {
-      events: [
-        { id: 1, client_id: 10, agreed_price_cop: 850000, operational_status: "performed", event_date: "2026-11-01" },
-        { id: 2, client_id: 10, agreed_price_cop: 900000, operational_status: "reserved", event_date: "2026-11-20", occasion: "Prueba", venue: "Salón" },
-      ],
-      collections: [{ event_id: 1, amount_cop: 100000 }],
-      obligations: [{ id: 1, beneficiary_type: "member", recognized_amount_cop: 150000 }],
-      payment_allocations: [{ obligation_id: 1, amount_cop: 20000 }],
-      clients: [{ id: 10, name: "Cliente de prueba" }],
-    };
-    const started: string[] = [];
-    from.mockImplementation((table: string) => {
-      const query = {
-        select: () => query, eq: () => query, neq: () => query, in: () => query, order: () => query,
-        then: (resolve: (value: { data: unknown[] }) => void) => {
-          started.push(table);
-          return new Promise<{ data: unknown[] }>((done) => setTimeout(() => done({ data: rows[table] }), 100)).then(resolve);
-        },
-      };
-      return query;
+    rpc.mockResolvedValue({
+      data: {
+        upcoming: [{ id: 2, agreed_price_cop: 900_000, operational_status: "confirmed", event_date: "2026-11-07",
+          occasion: "Prueba", venue: "Salón", starts_at: "2026-11-08T00:00:00Z", client: { name: "Cliente de prueba" } }],
+        eventsThisMonth: 1, contractedThisMonthCop: 850_000, customerPendingCop: 1_650_000,
+        memberPendingCop: 130_000, expensePendingCop: 65_000, performedWithBalanceCount: 1, performedPendingCop: 750_000,
+      },
+      error: null,
     });
-    const start = Date.now();
-    let completedAfter = 0;
-    const page = HomePage().then((tree) => { completedAfter = Date.now() - start; return tree; });
-    await vi.advanceTimersByTimeAsync(500);
-    expect(started).toContain("payment_allocations");
-    expect(started).toContain("clients");
-    expect(completedAfter).toBe(200);
-    const output = visibleText(await page);
+
+    const output = renderToStaticMarkup(await HomePage());
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("get_home_overview", { requested_band_id: 1, requested_on: "2026-11-06" });
     expect(output).toContain("Cliente de prueba");
-    expect(output).toContain("750.000");
+    expect(output).toContain("Mañana");
+    expect(output).toContain("Confirmado");
+    expect(output).toContain("1.650.000");
     expect(output).toContain("130.000");
+    expect(output).toContain("65.000");
     expect(output).toContain("850.000");
-    expect(started).toHaveLength(5);
+  });
+
+  it("muestra el error de carga en vez de saldos en cero", async () => {
+    rpc.mockResolvedValue({ data: null, error: new Error("Error de prueba") });
+    const output = renderToStaticMarkup(await HomePage());
+    expect(output).toContain("No se pudieron cargar los datos de Inicio");
+    expect(output).not.toContain("Todo en orden");
   });
 });

@@ -174,6 +174,11 @@ textarea.text-field { resize: vertical; min-height: 104px; }
 .action-message, .form-message { padding: 14px 16px; border-radius: 8px; color: #4f4934; background: #f5eedb; font-size: .85rem; line-height: 1.55; margin-block: 12px; overflow-wrap: anywhere; }
 .action-message--success { color: #195c3d; background: #e3f2e8; }
 .action-message--error, .form-error { color: #982a38; background: #fcecef; }
+.daily-collection-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.daily-collection-notice:empty { position: absolute; padding: 0; }
+.daily-collection-notice > svg { flex: none; }
+.daily-collection-notice p { margin: 0; flex: 1 1 230px; min-width: 0; }
+.daily-collection-notice strong { display: block; }
 .form-error { padding: 14px; border-radius: 8px; font-size: .85rem; }
 
 /* Quotes and payment forms share one action tray, always in document flow. */
@@ -221,6 +226,13 @@ details[open] > summary { margin-bottom: 12px; }
 .payment-row-amounts { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 0; }
 .payment-row-amounts dd { font-size: .88rem; }
 .payment-current-balance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px; margin: 0; border-radius: 8px; background: var(--surface-accent); }
+.collection-customer { border-top: 1px solid var(--line); padding-block: 16px; }
+.collection-customer:last-child { padding-bottom: 0; }
+.collection-customer .section-heading { flex-wrap: wrap; margin-bottom: 4px; }
+.collection-customer h3 { margin: 0; overflow-wrap: anywhere; }
+.collection-event .secondary-button { justify-self: start; }
+.collection-event .text-link { overflow-wrap: anywhere; }
+.collection-disclosure > summary { padding-block: 12px; min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 700; }
 .payment-debt-options { padding: 0; border: 0; }
 .payment-debt-options legend { margin-bottom: 8px; }
 .more-grid { display: grid; gap: 0; background: var(--surface); border-radius: var(--radius-md); padding: 8px 20px; border: 1px solid var(--line); }
@@ -267,6 +279,7 @@ details[open] > summary { margin-bottom: 12px; }
   .payment-statement-totals > div { display: grid; gap: 4px; }
   .payment-statement-totals dd { font-size: 1.25rem; }
   .payment-statement-row { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+  .collection-event { grid-template-columns: minmax(0,1fr) minmax(0,auto) auto; }
   .payment-row-amounts > div { min-width: 76px; text-align: right; }
   .app-content { padding: 36px 32px 132px; }
   .form-grid--two { grid-template-columns: repeat(2,minmax(0,1fr)); }

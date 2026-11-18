@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export { formatCop } from "@/lib/formatting";
+
 const quoteOptionSchema = z.object({
   name: z.string().trim().min(2, "Nombra esta opción.").max(120),
   priceCop: z.coerce.number().int().min(0).max(999_999_999),
@@ -30,15 +32,6 @@ export type QuoteDraft = z.infer<typeof quoteDraftSchema>;
 export function toBogotaTimestamp(eventDate: string, startTime: string) {
   if (!startTime) return null;
   return new Date(`${eventDate}T${startTime}:00-05:00`).toISOString();
-}
-
-export function formatCop(value: number | string) {
-  const amount = typeof value === "string" ? Number(value) : value;
-  return new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 export function optionalDisplayText(value: string | null | undefined) {

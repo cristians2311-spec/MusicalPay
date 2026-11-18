@@ -1,68 +1,124 @@
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { messages } = vi.hoisted(() => ({ messages: [] as unknown[] }));
+const { hooks } = vi.hoisted(() => ({ hooks: { cursor: 0, values: [] as unknown[] } }));
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
-  useState: (initial: unknown) => [initial, (next: unknown) => messages.push(next)],
+  useState(initial: unknown) {
+    const index = hooks.cursor++;
+    if (!(index in hooks.values)) hooks.values[index] = initial;
+    return [hooks.values[index], (next: unknown) => { hooks.values[index] = next; }];
+  },
 }));
 
 import { DocumentActions } from "./document-actions";
 
+type Props = { children?: ReactNode; className?: string; role?: string; href?: string; onClick?: () => Promise<void> };
+
+function renderActions() {
+  hooks.cursor = 0;
+  const tree = DocumentActions({ quoteId: 12, quoteNumber: 11, title: "Cotización", revisionNumber: 1 });
+  return Children.toArray(tree.props.children).filter((item): item is ReactElement<Props> => isValidElement<Props>(item));
+}
+
+function actionButton(className: string) {
+  const button = renderActions().find((node) => node.props.className === className);
+  if (!button?.props.onClick) throw new Error(`Falta el botón ${className}`);
+  return { label: button.props.children, click: button.props.onClick };
+}
+
+const shareButton = () => actionButton("primary-button");
+const status = () => renderActions().find((node) => node.props.role === "status");
+const statusText = () => Children.toArray(status()?.props.children).filter((child) => typeof child === "string").join("").trim();
+
 describe("compartir el PDF existente", () => {
   const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
   const blob = new Blob(["%PDF-prueba"], { type: "application/pdf" });
+  const fetchPdf = vi.fn<typeof fetch>();
 
   beforeEach(() => {
-    messages.length = 0;
+    hooks.values.length = 0;
     vi.useFakeTimers();
     vi.stubGlobal("document", { createElement: vi.fn(() => link), body: { appendChild: vi.fn() } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => blob }));
+    const response = new Response(blob, { headers: { "Content-Type": "application/pdf" } });
+    vi.spyOn(response, "blob").mockResolvedValue(blob);
+    fetchPdf.mockReset().mockResolvedValue(response);
+    vi.stubGlobal("fetch", fetchPdf);
     vi.stubGlobal("navigator", {});
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf-local");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     link.href = "";
+    link.download = "";
     link.click.mockClear();
   });
+
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-  async function share() {
-    const tree = DocumentActions({ quoteId: 12, quoteNumber: 11, title: "Cotización", revisionNumber: 1 });
-    const buttons = tree.props.children as { props?: { className?: string; onClick?: () => Promise<void> } }[];
-    await buttons.find((button) => button?.props?.className === "primary-button")?.props?.onClick?.();
-  }
-
-  it("descarga el blob ya recibido sin volver a pedir el PDF al servidor", async () => {
-    await share();
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/cotizaciones/12/pdf?revision=1");
-    expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
+  it("descarga el blob ya recibido cuando el navegador no admite compartir archivos", async () => {
+    await shareButton().click();
+    expect(fetchPdf).toHaveBeenCalledExactlyOnceWith("/api/cotizaciones/12/pdf?revision=1", { cache: "no-store" });
+    expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(blob);
     expect(link.href).toBe("blob:pdf-local");
     expect(link.download).toBe("Cotizacion-COT-000011-R1.pdf");
     expect(link.click).toHaveBeenCalledOnce();
-    expect(messages).toContain("Este navegador no permite compartir archivos. El PDF fue descargado para que puedas enviarlo.");
+    expect(statusText()).toContain("Se descargó el PDF");
     vi.advanceTimersByTime(60_000);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pdf-local");
   });
 
-  it("conserva la hoja nativa de compartir cuando admite el archivo", async () => {
-    const nativeShare = vi.fn().mockResolvedValue(undefined);
+  it("prepara con un clic y abre la hoja nativa dentro del segundo clic sin volver a descargar", async () => {
+    const nativeShare = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { share: nativeShare, canShare: () => true });
-    await share();
+    await shareButton().click();
+    expect(nativeShare).not.toHaveBeenCalled();
+    expect(shareButton().label).toBe("Abrir menú de compartir");
+    expect(statusText()).toContain("El PDF está listo");
+
+    const sharing = shareButton().click();
     expect(nativeShare).toHaveBeenCalledOnce();
+    await sharing;
+    const [file] = nativeShare.mock.calls[0][0].files ?? [];
+    expect(file.name).toBe("Cotizacion-COT-000011-R1.pdf");
+    expect(file.type).toBe("application/pdf");
+    expect(await file.text()).toBe("%PDF-prueba");
+    expect(fetchPdf).toHaveBeenCalledOnce();
     expect(link.click).not.toHaveBeenCalled();
-    expect(messages).toContain("Documento compartido.");
+    expect(statusText()).toBe("Documento compartido.");
   });
 
-  it("conserva el mensaje de cancelación sin iniciar una descarga", async () => {
-    vi.stubGlobal("navigator", { share: vi.fn().mockRejectedValue(new DOMException("Cancelado", "AbortError")) });
-    await share();
+  it("permite volver a abrir la hoja tras cancelar sin descargar ni pedir de nuevo el archivo", async () => {
+    const nativeShare = vi.fn().mockRejectedValueOnce(new DOMException("Cancelado", "AbortError")).mockResolvedValueOnce(undefined);
+    vi.stubGlobal("navigator", { share: nativeShare });
+    await shareButton().click();
+    await shareButton().click();
+    expect(statusText()).toBe("No se compartió el archivo.");
     expect(link.click).not.toHaveBeenCalled();
-    expect(messages).toContain("No se compartió el archivo.");
+    expect(shareButton().label).toBe("Abrir menú de compartir");
+    await shareButton().click();
+    expect(nativeShare).toHaveBeenCalledTimes(2);
+    expect(fetchPdf).toHaveBeenCalledOnce();
   });
 
-  it("mantiene el error cuando el servidor no entrega el PDF", async () => {
-    vi.mocked(fetch).mockResolvedValue({ ok: false } as Response);
-    await share();
+  it("muestra el enlace de inicio de sesión si el acceso al PDF venció", async () => {
+    fetchPdf.mockResolvedValue(new Response(null, { status: 401 }));
+    const nativeShare = vi.fn();
+    vi.stubGlobal("navigator", { share: nativeShare });
+    await shareButton().click();
+    expect(nativeShare).not.toHaveBeenCalled();
     expect(link.click).not.toHaveBeenCalled();
-    expect(messages).toContain("No fue posible compartir el archivo. Puedes descargarlo y enviarlo manualmente.");
+    expect(statusText()).toContain("Vuelve a iniciar sesión con la cuenta autorizada");
+    const login = Children.toArray(status()?.props.children).find((item) => isValidElement<Props>(item) && item.props.href === "/iniciar-sesion");
+    expect(login).toBeDefined();
+  });
+
+  it("muestra un error y no prepara un documento para compartir cuando el cuerpo es HTML", async () => {
+    fetchPdf.mockResolvedValue(new Response("<html>Sin PDF</html>", { headers: { "Content-Type": "application/pdf" } }));
+    const nativeShare = vi.fn();
+    vi.stubGlobal("navigator", { share: nativeShare });
+    await shareButton().click();
+    expect(nativeShare).not.toHaveBeenCalled();
+    expect(link.click).not.toHaveBeenCalled();
+    expect(shareButton().label).toBe("Compartir PDF");
+    expect(statusText()).toBe("No fue posible preparar el PDF. Inténtalo de nuevo.");
   });
 });

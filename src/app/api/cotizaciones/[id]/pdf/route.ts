@@ -1,25 +1,32 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { generateQuotePdf } from "@/features/quotes/pdf";
 import { getPublicQuoteDocument } from "@/features/quotes/public-document";
-import { requireOwnerContext } from "@/lib/auth/owner-context";
+import { readStoredQuotePdf, renderQuotePdf } from "@/features/quotes/stored-pdf";
+import { findOwnerContext } from "@/lib/auth/owner-context";
+import { PdfTextError } from "@/lib/pdf-fonts";
+import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+const privateHeaders = { "Cache-Control": "private, no-store" };
+const errorResponse = (message: string, status: number) => new Response(message, { status, headers: privateHeaders });
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const quoteId = Number((await params).id);
-  const requestedRevision = new URL(request.url).searchParams.get("revision");
+  const query = new URL(request.url).searchParams;
+  const requestedRevision = query.get("revision");
   const revisionNumber = requestedRevision ? Number(requestedRevision) : undefined;
-  if (!Number.isSafeInteger(quoteId) || quoteId <= 0 || (revisionNumber !== undefined && (!Number.isSafeInteger(revisionNumber) || revisionNumber <= 0))) return new Response("Cotización inválida", { status: 400 });
+  if (!Number.isSafeInteger(quoteId) || quoteId <= 0 || (revisionNumber !== undefined && (!Number.isSafeInteger(revisionNumber) || revisionNumber <= 0))) return errorResponse("Cotización inválida", 400);
   try {
-    const owner = await requireOwnerContext();
+    const { context: owner } = await findOwnerContext();
+    if (!owner) return errorResponse("Acceso no autorizado", 403);
     const data = await getPublicQuoteDocument(quoteId, owner.bandId, revisionNumber);
-    if (!data) return new Response("Cotización no disponible", { status: 404 });
-    const logoBytes = await readFile(path.join(process.cwd(), "public", "brand", "cristian-santiago-music.png"));
-    const bytes = await generateQuotePdf({ ...data, logoBytes });
+    if (!data) return errorResponse("Cotización no disponible", 404);
+    const bytes = data.issuedDocumentId
+      ? await readStoredQuotePdf(await createClient(), owner.bandId, data.revisionId, data.issuedDocumentId)
+      : await renderQuotePdf(data);
     const filename = `Cotizacion-COT-${String(data.quoteNumber).padStart(6, "0")}-R${data.revisionNumber}.pdf`;
-    return new Response(Buffer.from(bytes), { headers: { "Cache-Control": "private, no-store", "Content-Disposition": `attachment; filename="${filename}"`, "Content-Type": "application/pdf" } });
-  } catch {
-    return new Response("No fue posible generar el PDF", { status: 500 });
+    const disposition = query.get("vista") === "1" ? "inline" : "attachment";
+    return new Response(new Uint8Array(bytes), { headers: { ...privateHeaders, "Content-Disposition": `${disposition}; filename="${filename}"`, "Content-Type": "application/pdf" } });
+  } catch (error) {
+    if (error instanceof PdfTextError) return errorResponse(error.message, 422);
+    return errorResponse("No fue posible abrir el PDF", 500);
   }
 }

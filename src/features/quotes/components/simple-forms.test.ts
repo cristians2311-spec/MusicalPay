@@ -6,6 +6,7 @@ import { eventExpenseSchema } from "@/features/expenses/domain";
 
 vi.mock("../budget-actions", () => ({ saveBudgetQuoteAction: vi.fn(), refreshQuoteClientsAction: vi.fn(), saveQuoteFormatAction: vi.fn() }));
 vi.mock("@/features/clients/actions", () => ({ createClientAction: vi.fn() }));
+vi.mock("@/features/members/actions", () => ({ createMemberAction: vi.fn() }));
 vi.mock("@/features/expenses/actions", () => ({ createEventExpenseAction: vi.fn() }));
 
 import { QuoteForm } from "./quote-form";
@@ -31,9 +32,10 @@ describe("formularios simplificados", () => {
     expect(html).not.toContain("Nombre de la propuesta");
     const payload = JSON.parse(hiddenValues(html).payload);
     expect(budgetQuoteSchema.safeParse({ ...payload, clientId: 1, eventDate: "2027-01-20", venue: "Salón principal", options: [option] }).success).toBe(true);
-    const budget = renderToStaticMarkup(createElement(BudgetEditor, { data, option, onChange: () => {} }));
+    const budget = renderToStaticMarkup(createElement(BudgetEditor, { data, option, onChange: () => {}, onRegisterMember: () => {} }));
     expect(budget).not.toContain("Servicio incluido");
     expect(budget).toContain('value="150.000"');
+    expect(budget).toContain("Registrar músico");
   });
 
   it("confirma el gasto presupuestado pidiendo solo categoría y precio", () => {

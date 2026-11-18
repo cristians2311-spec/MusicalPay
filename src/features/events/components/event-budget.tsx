@@ -1,34 +1,30 @@
 import Link from "next/link";
 import { calculateQuoteBudget } from "@/features/quotes/budget";
-import { getRevisionBudget } from "@/features/quotes/budget-data";
 import { formatCop } from "@/features/quotes/domain";
-import { createClient } from "@/lib/supabase/server";
 import { calculateEventBudget } from "../budget";
+import type { getEventBudgetData } from "../event-budget-data";
 import { BudgetMemberForm } from "./budget-member-form";
 
-export async function EventBudget({ eventId, bandId, acceptanceId, priceCop, editable }: { eventId: number; bandId: number; acceptanceId: number | null; priceCop: number; editable: boolean }) {
-  if (!acceptanceId) return null;
-  const supabase = await createClient();
-  const { data: acceptance } = await supabase.from("quote_acceptances").select("option_id,revision_id,quote_id").eq("id", acceptanceId).eq("band_id", bandId).single();
-  if (!acceptance) return null;
-  const options = await getRevisionBudget(Number(acceptance.revision_id), bandId);
-  const option = options.find((option) => option.id === Number(acceptance.option_id));
-  if (!option?.recorded) return null;
-  const results = await Promise.all([
-    supabase.from("quote_budget_people").select("id,label,member_id,cost_cop").eq("option_id", option.id).eq("band_id", bandId).order("id"),
-    supabase.from("event_participations").select("id,member_id,budget_person_id,agreed_fee_cop,participation_status").eq("event_id", eventId).eq("band_id", bandId),
-    supabase.from("members").select("id,name,is_active,archived_at").eq("band_id", bandId).order("name"),
-    supabase.from("member_roles").select("member_id,role_id").eq("band_id", bandId),
-    supabase.from("event_expenses").select("estimated_amount_cop,actual_amount_cop").eq("event_id", eventId).eq("band_id", bandId),
-  ]);
-  if (results.some((result) => result.error)) return <p role="alert">No se pudo cargar la formación presupuestada. Actualiza la página antes de continuar.</p>;
-  const people = results[0].data ?? [];
-  const participations = (results[1].data ?? []).filter((person) => !["absent", "replaced"].includes(person.participation_status));
-  const members = results[2].data ?? [];
-  const roles = results[3].data ?? [];
+type Rows<T> = { data: T[] | null; error: unknown };
+
+export async function EventBudget({ eventId, priceCop, editable, data, participationRows, memberRoleRows, expenseRows }: {
+  eventId: number; priceCop: number; editable: boolean;
+  data: ReturnType<typeof getEventBudgetData>;
+  participationRows: Rows<{ id: number; member_id: number; budget_person_id: number | null; agreed_fee_cop: number; participation_status: string }>;
+  memberRoleRows: Rows<{ member_id: number; role_id: number }>;
+  expenseRows: Rows<{ estimated_amount_cop: number | null; actual_amount_cop: number | null }>;
+}) {
+  const accepted = await data.catch(() => ({ failed: true } as const));
+  if (!accepted) return null;
+  if ("failed" in accepted || accepted.members.error || participationRows.error || memberRoleRows.error || expenseRows.error) return <p className="action-message action-message--error" role="alert">No se pudo cargar la formación presupuestada. Actualiza la página antes de continuar.</p>;
+  const { option } = accepted;
+  const people = option.people;
+  const participations = (participationRows.data ?? []).filter((person) => !["absent", "replaced"].includes(person.participation_status));
+  const members = accepted.members.data ?? [];
+  const roles = memberRoleRows.data ?? [];
   const original = calculateQuoteBudget(option.budget);
-  const current = calculateEventBudget({ priceCop, people: people.map((person) => ({ id: Number(person.id), costCop: Number(person.cost_cop) })), participations: participations.map((person) => ({ budgetPersonId: person.budget_person_id ? Number(person.budget_person_id) : null, feeCop: Number(person.agreed_fee_cop) })), expenses: (results[4].data ?? []).map((expense) => ({ estimatedCop: expense.estimated_amount_cop, actualCop: expense.actual_amount_cop })) });
-  return <article className="content-card event-budget"><div className="section-heading"><div><span className="eyebrow">Presupuesto aceptado · privado</span><h2>Formación y resultado</h2></div><Link className="text-link" href={`/cotizaciones/${acceptance.quote_id}`}>Ver cotización</Link></div>
+  const current = calculateEventBudget({ priceCop, people: people.map((person) => ({ id: Number(person.id), costCop: Number(person.cost_cop) })), participations: participations.map((person) => ({ budgetPersonId: person.budget_person_id ? Number(person.budget_person_id) : null, feeCop: Number(person.agreed_fee_cop) })), expenses: (expenseRows.data ?? []).map((expense) => ({ estimatedCop: expense.estimated_amount_cop, actualCop: expense.actual_amount_cop })) });
+  return <article className="content-card event-budget"><div className="section-heading"><div><span className="eyebrow">Presupuesto aceptado · privado</span><h2>Formación y resultado</h2></div><Link className="text-link" href={`/cotizaciones/${accepted.quoteId}`}>Ver cotización</Link></div>
     <dl className="budget-totals"><div><dt>Costo presupuestado original</dt><dd>{formatCop(original.totalCostCop)}</dd></div><div><dt>Utilidad adicional original</dt><dd>{formatCop(original.profitCop)}</dd></div><div><dt>Costo con ajustes</dt><dd>{formatCop(current.projectedCostCop)}</dd></div><div className="budget-totals__total"><dt>Utilidad adicional con ajustes</dt><dd>{formatCop(current.profitCop)}</dd></div></dl>
     <p className="field-help">{current.pendingPeople || current.pendingExpenses ? `Proyección: faltan ${current.pendingPeople} integrante(s) por asignar y ${current.pendingExpenses} gasto(s) por confirmar. Se conservan sus costos estimados en el cálculo.` : "Todos los integrantes y gastos tienen valores confirmados."} Las deudas a músicos nacen al marcar el evento como realizado.</p>
     {people.map((person, index) => {

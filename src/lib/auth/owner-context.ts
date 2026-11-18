@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { getAuthorizedOwnerEmail } from "@/lib/server-env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -8,14 +10,18 @@ export type OwnerContext = {
   userId: string;
 };
 
-export async function findOwnerContext(): Promise<
-  { context: OwnerContext; error: null } | { context: null; error: string }
-> {
+export const getAuthenticatedUser = cache(async () => {
   const supabase = await createClient();
+  return supabase.auth.getUser();
+});
+
+export const findOwnerContext = cache(async (): Promise<
+  { context: OwnerContext; error: null } | { context: null; error: string }
+> => {
   const {
     data: { user },
     error: userError,
-  } = await supabase.auth.getUser();
+  } = await getAuthenticatedUser();
 
   const allowedEmail = getAuthorizedOwnerEmail();
   if (
@@ -27,6 +33,7 @@ export async function findOwnerContext(): Promise<
     return { context: null, error: "La sesión no está autorizada." };
   }
 
+  const supabase = await createClient();
   const { data: appUser, error: profileError } = await supabase
     .from("app_users")
     .select("band_id")
@@ -46,7 +53,7 @@ export async function findOwnerContext(): Promise<
     context: { bandId: Number(appUser.band_id), userId: user.id },
     error: null,
   };
-}
+});
 
 export async function requireOwnerContext() {
   const result = await findOwnerContext();

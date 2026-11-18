@@ -39,18 +39,20 @@ export async function saveBudgetQuoteAction(_previous: BudgetSaveState, formData
 }
 
 export async function saveQuoteFormatAction(input: unknown) {
-  const parsed = z.object({ name: z.string().trim().min(2).max(120), budget: quoteBudgetSchema }).safeParse(input);
+  const parsed = z.object({ name: z.string().trim().min(2).max(120), budget: quoteBudgetSchema, makeDefault: z.boolean().default(false) }).safeParse(input);
   if (!parsed.success) return { message: "Completa los roles, pagos y gastos antes de guardar el formato.", success: false };
   try {
     await requireOwnerContext();
     const supabase = await createClient();
-    // Los formatos guardan roles e importes sugeridos; los músicos se eligen para cada evento.
-    const budget = { ...parsed.data.budget, people: parsed.data.budget.people.map(({ label, roleIds, costCop }) => ({ label, roleIds, costCop })) };
-    const { data, error } = await supabase.rpc("save_quote_format", { p_name: parsed.data.name, p_budget: budget });
+    const { makeDefault } = parsed.data;
+    const budget = makeDefault ? parsed.data.budget : {
+      ...parsed.data.budget, people: parsed.data.budget.people.map(({ label, roleIds, costCop }) => ({ label, roleIds, costCop })),
+    };
+    const { data, error } = await supabase.rpc(makeDefault ? "save_default_quote_format" : "save_quote_format", { p_name: parsed.data.name, p_budget: budget });
     if (error) throw error;
     revalidatePath("/cotizaciones/nueva");
     revalidatePath("/configuracion");
-    return { message: "Formato guardado para próximas cotizaciones.", success: true, id: Number(data), budget };
+    return { message: makeDefault ? "Formación habitual guardada para próximas cotizaciones." : "Formato guardado para próximas cotizaciones.", success: true, id: Number(data), budget, makeDefault };
   } catch {
     return { message: "No se pudo guardar el formato. Inténtalo nuevamente.", success: false };
   }

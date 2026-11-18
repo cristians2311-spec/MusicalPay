@@ -3,12 +3,16 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { findOwnerContext } from "@/lib/auth/owner-context";
 import { createClient } from "@/lib/supabase/server";
+import { remainingObligation } from "./domain";
 import { buildMemberAccounts, getStatementPayments, type MemberObligation, type MemberPaymentRow, type MemberStatement } from "./member-accounts";
 
 type Database = Awaited<ReturnType<typeof createClient>>;
+type MemberAccountFilters = { memberId?: number; includeClientAndVenue?: boolean };
+type ObligationWithAllocations = Pick<MemberObligation, "id" | "recognized_amount_cop" | "allocations">;
+type ReadPage<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>;
 const pageSize = 500; // Below the project's Data API row limit.
 
-async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+async function readAll<T>(page: ReadPage<T>) {
   const rows: T[] = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await page(offset, offset + pageSize - 1);
@@ -18,17 +22,9 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-export async function getMemberObligations(db: Database, bandId: number, memberId?: number, obligationIds?: number[]) {
-  const obligations = await readAll<MemberObligation>((from, to) => {
-    let query = db.from("obligations")
-      .select("id,member_id,recognized_amount_cop,event:events!obligations_event_band_fkey!inner(id,event_number,occasion,event_date,operational_status),allocations:payment_allocations!payment_allocations_obligation_band_fkey(payment_id,amount_cop)")
-      .eq("band_id", bandId).eq("beneficiary_type", "member").eq("origin_type", "participation").eq("event.operational_status", "performed");
-    if (memberId !== undefined) query = query.eq("member_id", memberId);
-    if (obligationIds) query = query.in("id", obligationIds);
-    return query.order("id").range(from, to).overrideTypes<MemberObligation[], { merge: false }>();
-  });
-  // PostgREST also caps embedded rows. Fall back to paging in the rare case
-  // that an obligation has enough individual payments to hit that limit.
+async function readObligationsWithAllocations<T extends ObligationWithAllocations>(db: Database, bandId: number, page: ReadPage<T>) {
+  const obligations = await readAll(page);
+  // PostgREST also caps embedded rows. Page payments for any obligation that hits that limit.
   await Promise.all(obligations.filter(({ allocations }) => allocations.length >= 1000).map(async (row) => {
     row.allocations = await readAll<MemberObligation["allocations"][number]>((from, to) => db.from("payment_allocations")
       .select("payment_id,amount_cop").eq("band_id", bandId).eq("obligation_id", row.id).order("id").range(from, to));
@@ -36,14 +32,38 @@ export async function getMemberObligations(db: Database, bandId: number, memberI
   return obligations;
 }
 
-export async function getMemberAccounts(db: Database, bandId: number, memberId?: number) {
+export async function getMemberObligations(db: Database, bandId: number, { memberId, obligationIds, includeClientAndVenue }: MemberAccountFilters & { obligationIds?: number[] } = {}) {
+  const eventFields = `id,event_number,occasion,event_date,operational_status${includeClientAndVenue ? ",venue,client:clients!events_client_band_fkey(name)" : ""}`;
+  return readObligationsWithAllocations<MemberObligation>(db, bandId, (from, to) => {
+    let query = db.from("obligations")
+      .select(`id,member_id,recognized_amount_cop,event:events!obligations_event_band_fkey!inner(${eventFields}),allocations:payment_allocations!payment_allocations_obligation_band_fkey(payment_id,amount_cop)`)
+      .eq("band_id", bandId).eq("beneficiary_type", "member").eq("origin_type", "participation").eq("event.operational_status", "performed");
+    if (memberId !== undefined) query = query.eq("member_id", memberId);
+    if (obligationIds) query = query.in("id", obligationIds);
+    return query.order("id").range(from, to).overrideTypes<MemberObligation[], { merge: false }>();
+  });
+}
+
+export async function getPendingProviderBalance(db: Database, bandId: number) {
+  const obligations = await readObligationsWithAllocations<ObligationWithAllocations>(db, bandId, (from, to) => db.from("obligations")
+    .select("id,recognized_amount_cop,event:events!obligations_event_band_fkey!inner(operational_status),allocations:payment_allocations!payment_allocations_obligation_band_fkey(payment_id,amount_cop)")
+    .eq("band_id", bandId).eq("beneficiary_type", "provider").in("status", ["pending", "partial"])
+    .neq("event.operational_status", "cancelled").order("id").range(from, to)
+    .overrideTypes<ObligationWithAllocations[], { merge: false }>());
+  return obligations.reduce((total, { recognized_amount_cop, allocations }) => {
+    const paidCop = allocations.reduce((sum, allocation) => sum + Number(allocation.amount_cop), 0);
+    return total + remainingObligation(Number(recognized_amount_cop), paidCop);
+  }, 0);
+}
+
+export async function getMemberAccounts(db: Database, bandId: number, filters: MemberAccountFilters = {}) {
   const [members, obligations] = await Promise.all([
     readAll<{ id: number; name: string }>((from, to) => {
       let query = db.from("members").select("id,name").eq("band_id", bandId);
-      if (memberId !== undefined) query = query.eq("id", memberId);
+      if (filters.memberId !== undefined) query = query.eq("id", filters.memberId);
       return query.order("id").range(from, to);
     }),
-    getMemberObligations(db, bandId, memberId),
+    getMemberObligations(db, bandId, filters),
   ]);
   return buildMemberAccounts(members, obligations);
 }
@@ -63,11 +83,11 @@ export function parseMemberId(value: string) {
   return /^\d+$/.test(value) && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export async function getOwnedMemberStatement(memberId: number) {
+export async function getOwnedMemberStatement(memberId: number, { includeClientAndVenue }: Pick<MemberAccountFilters, "includeClientAndVenue"> = {}) {
   const { context } = await findOwnerContext();
   if (!context) return { status: "unauthorized" } as const;
   const db = await createClient();
-  const [account] = await getMemberAccounts(db, context.bandId, memberId);
+  const [account] = await getMemberAccounts(db, context.bandId, { memberId, includeClientAndVenue });
   if (!account) return { status: "missing" } as const;
   // Payments are immutable. Reading them after obligations ensures each
   // allocation in the statement has its corresponding recorded payment.

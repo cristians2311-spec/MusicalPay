@@ -1,4 +1,6 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+
+import { embedPdfFonts, normalizePdfText, validatePdfText } from "@/lib/pdf-fonts";
 
 import { getQuotePresentationLabels, optionalDisplayText } from "./domain";
 
@@ -40,7 +42,7 @@ const white = rgb(1, 1, 1);
 const warm = rgb(0.94, 0.76, 0.52);
 
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) {
-  const words = text.replace(/\s+/g, " ").trim().split(" ");
+  const words = normalizePdfText(text).trim().split(" ");
   const lines: string[] = [];
   let current = "";
   for (const word of words) {
@@ -72,12 +74,19 @@ function formatCop(amount: number) {
 }
 
 export async function generateQuotePdf(data: QuotePdfData) {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   document.setTitle(`Cotización COT-${String(data.quoteNumber).padStart(6, "0")}${data.revisionNumber ? ` · R${data.revisionNumber}` : ""}`);
   document.setAuthor("Cristian Santiago Music");
   document.setCreator("MusicalPay");
-  const regular = await document.embedFont(StandardFonts.Helvetica);
-  const bold = await document.embedFont(StandardFonts.HelveticaBold);
+  const [regular, bold] = await embedPdfFonts(document);
+  validatePdfText([
+    ["cliente", data.clientName, bold], ["telefono", data.clientPhone, regular], ["evento", data.occasion, bold],
+    ["lugar", data.venue, bold], ["direccion", data.address, bold], ["condiciones", data.generalConditions, regular],
+    ...data.options.flatMap((option) => [
+      ["propuesta", option.name, bold], ["propuesta", option.name, regular],
+      ["servicios", option.includedServices, regular], ["condicionesPropuesta", option.customerConditions, regular],
+    ] as const),
+  ]);
   const logo = data.logoBytes ? await document.embedPng(data.logoBytes) : null;
   let page = document.addPage(pageSize);
   let y: number;
@@ -107,7 +116,7 @@ export async function generateQuotePdf(data: QuotePdfData) {
   y = 696;
   page.drawText("PREPARADA PARA", { x: 40, y, size: 8, font: bold, color: accent });
   y = drawWrapped(page, data.clientName, 40, y - 28, 360, bold, 22);
-  if (data.clientPhone) page.drawText(data.clientPhone, { x: 40, y: y - 2, size: 10, font: regular, color: muted });
+  if (data.clientPhone) page.drawText(normalizePdfText(data.clientPhone), { x: 40, y: y - 2, size: 10, font: regular, color: muted });
 
   const address = optionalDisplayText(data.address);
   page.drawRectangle({ x: 40, y: 531, width: 245, height: 90, color: ink });
@@ -134,7 +143,7 @@ export async function generateQuotePdf(data: QuotePdfData) {
   function drawCardLines(text: string, x: number, baseline: number, font: PDFFont, size: number, maxLines: number) {
     const lines = wrapText(text, font, size, 282);
     const visible = lines.slice(0, maxLines);
-    if (lines.length > maxLines) visible[visible.length - 1] = visible[visible.length - 1].slice(0, -3) + "...";
+    if (lines.length > maxLines) visible[visible.length - 1] = Array.from(visible[visible.length - 1]).slice(0, -3).join("") + "...";
     visible.forEach((text, index) => page.drawText(text, { x, y: baseline - index * (size + 3), size, font, color: ink }));
     return { nextY: baseline - visible.length * (size + 3), truncated: lines.length > maxLines };
   }
