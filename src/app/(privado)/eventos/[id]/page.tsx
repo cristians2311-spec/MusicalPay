@@ -85,7 +85,16 @@ export default async function EventDetailPage({ params, searchParams }: { params
       </div><div className="sticky-form-actions"><Link className="text-link" href="/eventos">Volver</Link><Link className="secondary-button" href={`/configuracion/actividad?evento=${event.id}`} prefetch={false}>Ver historial</Link></div></section>
       <article className="content-card"><div className="section-heading"><div><span className="eyebrow">Acuerdo</span><h2>{formatCop(event.agreed_price_cop)}</h2></div></div><p>{event.half_tanda_units / 2} tanda(s){event.starts_at ? ` · ${new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Bogota" }).format(new Date(event.starts_at))}` : ""}{address ? ` · ${address}` : ""}</p></article>
       {editable ? <RescheduleEventForm eventId={eventId} date={event.event_date} startTime={event.starts_at ? bogotaInputTime.format(new Date(event.starts_at)) : ""} venue={event.venue} address={address ?? ""} /> : null}
-      <EventBudget eventId={eventId} data={budgetData} priceCop={Number(event.agreed_price_cop)} editable={editable} participationRows={participationRows} memberRoleRows={memberRoleRows} expenseRows={expenseRows} />
+      <EventBudget
+        eventId={eventId}
+        data={budgetData}
+        priceCop={Number(event.agreed_price_cop)}
+        editable={editable}
+        participationRows={participationRows}
+        memberRows={memberRows}
+        memberRoleRows={memberRoleRows}
+        expenseRows={expenseRows}
+      />
       <article className="content-card">
         <div className="section-heading"><h2>Nómina del evento</h2></div>
         {participationRows.error ? <p className="action-message action-message--error" role="alert">No se pudo cargar la nómina. Recarga la página para volver a intentarlo.</p> : participations.length ? (

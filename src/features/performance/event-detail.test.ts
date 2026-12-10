@@ -17,8 +17,11 @@ const rows: Record<string, Row[]> = {
   events: [{ band_id: 1, id: 17, event_number: 17, client_id: 5, acceptance_id: 3, occasion: "Presentación de prueba", agreed_price_cop: 300_000, operational_status: "confirmed", event_date: "2026-11-11", starts_at: null, half_tanda_units: 2, venue: "Salón", address: null }],
   clients: [{ band_id: 1, id: 5, name: "Cliente de prueba" }],
   event_participations: [{ band_id: 1, event_id: 17, id: 7, member_id: 9, budget_person_id: 15, agreed_fee_cop: 150_000, participation_status: "assigned", member: { name: "Músico archivado de prueba" } }],
-  members: [{ band_id: 1, id: 9, name: "Músico archivado de prueba", is_active: false, archived_at: "2026-11-10" }],
-  member_roles: [{ band_id: 1, member_id: 9, role_id: 5 }],
+  members: [
+    { band_id: 1, id: 9, name: "Músico archivado de prueba", is_active: false, archived_at: "2026-11-10" },
+    { band_id: 1, id: 18, name: "Músico activo de prueba", is_active: true, archived_at: null },
+  ],
+  member_roles: [{ band_id: 1, member_id: 9, role_id: 5 }, { band_id: 1, member_id: 18, role_id: 5 }],
   roles: [{ band_id: 1, id: 5, name: "Voz", is_active: true }],
   event_expenses: [{ band_id: 1, event_id: 17, id: 12, category_id: 8, description: "Sonido", payee_name: "Sin especificar", estimated_amount_cop: 100_000, actual_amount_cop: 60_000, expense_date: "2026-11-11" }],
   expense_categories: [{ band_id: 1, id: 8, name: "Sonido", is_active: true }],
@@ -94,15 +97,17 @@ async function renderEvent() {
 describe("lecturas del evento con presupuesto", () => {
   it("reutiliza las lecturas y solo trae la opción aceptada, sin perder nombres históricos", async () => {
     const output = await renderEvent();
-    for (const table of ["event_participations", "event_expenses", "quote_budget_people", "member_roles"]) {
+    for (const table of ["event_participations", "event_expenses", "quote_budget_people", "members", "member_roles"]) {
       expect(reads.filter((read) => read.table === table)).toHaveLength(1);
     }
+    expect(reads.find((read) => read.table === "members")?.count).toBe(1);
     expect(reads.find((read) => read.table === "quote_options")?.count).toBe(1);
     expect(reads.find((read) => read.table === "quote_acceptances")?.at).toBe(reads.find((read) => read.table === "clients")?.at);
     expect(output).toContain("Músico archivado de prueba");
     expect(output).toContain("230.000");
     expect(output).toContain("210.000");
     expect(output).not.toContain("Otro presupuesto");
+    expect(output).not.toContain("No hay músicos disponibles");
   });
 
   it("lee los gastos actualizados en cada render y no consulta un evento de otra agrupación", async () => {

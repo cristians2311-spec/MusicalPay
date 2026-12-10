@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { getSupabaseConfig } from "@/lib/env";
+import { readSessionLock, sessionLockCookie, supabaseCookieOptions } from "@/lib/auth/session-lock";
 
 export function redirectSession(location: `/${string}`, status = 307) {
   return new NextResponse(null, { status, headers: { Location: location } });
@@ -14,17 +15,19 @@ export function preventSessionCaching(response: NextResponse) {
   return response;
 }
 
-export function createRequestAuth(request: NextRequest) {
+export function createRequestAuth(request: NextRequest, remember?: boolean) {
   const { supabaseUrl, supabasePublishableKey } = getSupabaseConfig();
   const pendingCookies = new Map<string, { name: string; value: string; options: CookieOptions }>();
   const sessionHeaders = new Headers();
+  const lock = readSessionLock(request.cookies.get(sessionLockCookie)?.value);
+  const persist = remember ?? lock?.remembered ?? false;
   const client = createServerClient(supabaseUrl, supabasePublishableKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookiesToSet, headers) {
-        for (const cookie of cookiesToSet) {
-          request.cookies.set(cookie.name, cookie.value);
-          pendingCookies.set(cookie.name, cookie);
+        for (const { name, value, options } of cookiesToSet) {
+          request.cookies.set(name, value);
+          pendingCookies.set(name, { name, value, options: supabaseCookieOptions(options, persist, lock?.expires) });
         }
         for (const [name, value] of Object.entries(headers)) sessionHeaders.set(name, value);
       },

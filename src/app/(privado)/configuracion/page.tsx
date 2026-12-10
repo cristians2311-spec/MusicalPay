@@ -50,6 +50,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/configu
           <p>Personaliza la agrupación sin alterar el historial de eventos.</p>
         </div>
         <div className="sticky-form-actions">
+          <Link className="secondary-button" href="/configuracion/seguridad" prefetch={false}>Seguridad</Link>
           <Link className="secondary-button" href="/configuracion/actividad" prefetch={false}>Historial de actividad</Link>
           <Link className="secondary-button" href="#nuevo-registro">Crear rol</Link>
         </div>

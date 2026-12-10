@@ -47,9 +47,9 @@ function validatePdf(bytes: Buffer) {
   }
 }
 
-export async function renderQuotePdf(data: QuotePdfData) {
-  const logoBytes = await readFile(path.join(process.cwd(), "public", "brand", "cristian-santiago-music.png"));
-  const bytes = Buffer.from(await generateQuotePdf({ ...data, logoBytes }));
+export async function renderQuotePdf(data: QuotePdfData, asOf?: Date) {
+  const logoBytes = await readFile(path.join(process.cwd(), "public", "brand", "cristian-santiago-music-pdf.png"));
+  const bytes = Buffer.from(await generateQuotePdf({ ...data, logoBytes }, asOf));
   validatePdf(bytes);
   return bytes;
 }

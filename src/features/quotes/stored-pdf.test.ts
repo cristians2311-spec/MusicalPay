@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PDFDocument } from "pdf-lib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { createClient, findOwnerContext, getPublicQuoteDocument } = vi.hoisted(() => ({
   createClient: vi.fn(), findOwnerContext: vi.fn(), getPublicQuoteDocument: vi.fn(),
@@ -25,7 +26,12 @@ const owner = { bandId: 3, userId: "00000000-0000-4000-8000-000000000001" };
 const prepared = { issued: false, pdf: fixture, sourceSha256: "a".repeat(64) };
 
 describe("PDF privado de la cotización", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T21:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
 
   it("vincula el documento generado por el servidor después de almacenarlo", async () => {
     const order: string[] = [];
@@ -136,11 +142,13 @@ describe("PDF privado de la cotización", () => {
 
     const preview = await GET(new Request(url + "&vista=1"), params);
     const file = await GET(new Request(url), params);
+    const share = await GET(new Request(url + "&compartir=1"), params);
     expect(preview.headers.get("content-disposition")).toMatch(/^inline/);
     expect(file.headers.get("content-disposition")).toMatch(/^attachment/);
     expect(file.headers.get("cache-control")).toBe("private, no-store");
     expect(Buffer.from(await preview.arrayBuffer()).equals(bytes)).toBe(true);
     expect(Buffer.from(await file.arrayBuffer()).equals(bytes)).toBe(true);
+    expect(Buffer.from(await share.arrayBuffer()).equals(bytes)).toBe(true);
     expect(filters).toContainEqual(["band_id", 3]);
     expect(filters).toContainEqual(["quote_revision_id", 71]);
 
@@ -160,6 +168,23 @@ describe("PDF privado de la cotización", () => {
     const response = await GET(new Request(url), params);
     expect(response.status).toBe(200);
     expect(Buffer.from(await response.arrayBuffer()).toString("ascii", 0, 5)).toBe("%PDF-");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("bloquea compartir al vencer y descarga una copia marcada sin alterar el archivo emitido", async () => {
+    vi.setSystemTime(new Date("2026-11-26T05:00:00Z"));
+    findOwnerContext.mockResolvedValue({ context: { bandId: 3 } });
+    getPublicQuoteDocument.mockResolvedValue(fixture);
+
+    const share = await GET(new Request(url + "&compartir=1"), params);
+    expect(share.status).toBe(409);
+    expect(await share.text()).toContain("Vigencia vencida");
+    const response = await GET(new Request(url), params);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toContain("-VIGENCIA-VENCIDA.pdf");
+    const copy = await PDFDocument.load(await response.arrayBuffer());
+    expect(copy.getTitle()).toContain("Vigencia vencida");
+    expect(copy.getPage(0).getWidth()).toBe(360);
     expect(createClient).not.toHaveBeenCalled();
   });
 });

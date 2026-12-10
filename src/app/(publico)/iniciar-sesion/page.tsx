@@ -8,7 +8,7 @@ import { hasSupabaseConfig } from "@/lib/env";
 export const metadata: Metadata = { title: "Iniciar sesión" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/iniciar-sesion">) {
-  const { error, motivo } = await searchParams;
+  const { error, motivo, clave } = await searchParams;
   const message = getOAuthErrorMessage(
     typeof error === "string" ? error : undefined,
     typeof motivo === "string" ? motivo : undefined,
@@ -21,9 +21,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/iniciar-se
           <div className="login-panel__copy">
             <span className="login-private">Acceso privado</span>
             <h1>Bienvenido de nuevo</h1>
-            <p>Ingresa con la cuenta de Google autorizada para administrar la agrupación.</p>
+            <p>Ingresa con tu cuenta para administrar la agrupación.</p>
           </div>
           {message ? <p className="form-error" role="alert">{message}</p> : null}
+          {clave === "actualizada" && <p className="form-message" role="status">Tu contraseña se actualizó. Ya puedes iniciar sesión.</p>}
           <LoginForm configured={hasSupabaseConfig()} />
           <small className="login-footer">Uso exclusivo de Cristian Santiago Music</small>
         </div>

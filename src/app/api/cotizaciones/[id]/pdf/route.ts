@@ -1,3 +1,5 @@
+import { isPastBogotaDate } from "@/features/home/date";
+import { expiredQuoteShareMessage, quotePdfFilename } from "@/features/quotes/document-file";
 import { getPublicQuoteDocument } from "@/features/quotes/public-document";
 import { readStoredQuotePdf, renderQuotePdf } from "@/features/quotes/stored-pdf";
 import { findOwnerContext } from "@/lib/auth/owner-context";
@@ -19,10 +21,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!owner) return errorResponse("Acceso no autorizado", 403);
     const data = await getPublicQuoteDocument(quoteId, owner.bandId, revisionNumber);
     if (!data) return errorResponse("Cotización no disponible", 404);
-    const bytes = data.issuedDocumentId
+    const now = new Date();
+    const expired = isPastBogotaDate(data.expiresOn, now);
+    if (expired && query.get("compartir") === "1") return errorResponse(expiredQuoteShareMessage, 409);
+    // La copia vencida se genera de la revisión emitida. El archivo oficial conserva sus bytes.
+    const bytes = !expired && data.issuedDocumentId
       ? await readStoredQuotePdf(await createClient(), owner.bandId, data.revisionId, data.issuedDocumentId)
-      : await renderQuotePdf(data);
-    const filename = `Cotizacion-COT-${String(data.quoteNumber).padStart(6, "0")}-R${data.revisionNumber}.pdf`;
+      : await renderQuotePdf(data, now);
+    const filename = quotePdfFilename(data.quoteNumber, data.revisionNumber, expired);
     const disposition = query.get("vista") === "1" ? "inline" : "attachment";
     return new Response(new Uint8Array(bytes), { headers: { ...privateHeaders, "Content-Disposition": `${disposition}; filename="${filename}"`, "Content-Type": "application/pdf" } });
   } catch (error) {

@@ -57,6 +57,25 @@ En este equipo no está disponible Docker. Las migraciones se validan automátic
 
 El script crea la agrupación, tu perfil de acordeonero, los roles iniciales, la formación habitual, las categorías y los medios de pago.
 
+### Configurar la contraseña del propietario
+
+1. Habilita el proveedor de correo en Supabase Auth y conserva el registro público deshabilitado.
+2. Al habilitar el acceso por contraseña para un propietario existente, asigna la contraseña inicial a su usuario de Supabase Auth desde un proceso administrativo. Conserva el identificador del usuario y su relación con el perfil propietario.
+3. Inicia sesión y guarda los códigos de recuperación desde **Configuración → Seguridad**.
+
+### Códigos de recuperación
+
+- Aplica la migración `password_recovery_codes` y configura `SUPABASE_SECRET_KEY` únicamente en el servidor.
+- En **Configuración → Seguridad**, el propietario verifica su contraseña actual y guarda los cinco códigos que se muestran al generarlos. Una rotación invalida el juego anterior.
+- Desde **Olvidé mi contraseña**, identifica la cuenta con su correo y usa un código vigente para elegir una contraseña nueva. Un cambio confirmado invalida el juego completo y revoca las sesiones de Supabase. Los tokens de acceso ya emitidos pueden seguir siendo válidos hasta su vencimiento.
+- La base admite una recuperación en curso durante dos minutos y hasta ocho intentos fallidos en una ventana de diez minutos. Si Supabase rechaza explícitamente un cambio, los códigos siguen disponibles. Si se pierde la respuesta mientras Supabase procesa el cambio, se invalida el juego para evitar reutilizarlo y el propietario puede comprobar si entra con la contraseña nueva.
+
+### Sesión recordada
+
+- Define `MUSICALPAY_SESSION_SECRET` con una clave aleatoria de al menos 32 caracteres y usa la misma clave en todas las instancias del entorno.
+- El bloqueo se activa a los diez minutos sin actividad. El propietario vuelve a ingresar su contraseña para desbloquear la sesión, que conserva su vencimiento original de hasta siete días. Las solicitudes privadas y descargas requieren una sesión activa.
+- En Chrome para iPhone, verifica el retorno desde segundo plano, el desbloqueo con contraseña y el cierre de sesión.
+
 ## 5. Verificaciones obligatorias
 
 - Una segunda cuenta de Google no puede leer ni escribir filas.

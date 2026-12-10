@@ -10,7 +10,5 @@ export async function getEventBudgetData(supabase: Awaited<ReturnType<typeof cre
   const [option] = await getRevisionBudget(Number(acceptance.revision_id), bandId, Number(acceptance.option_id));
   if (!option?.recorded) return null;
 
-  // The accepted lineup also displays the names of archived members.
-  const members = await supabase.from("members").select("id,name,is_active,archived_at").eq("band_id", bandId).order("name");
-  return { quoteId: acceptance.quote_id, option, members };
+  return { quoteId: acceptance.quote_id, option };
 }

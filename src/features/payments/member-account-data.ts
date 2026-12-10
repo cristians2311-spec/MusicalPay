@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { findOwnerContext } from "@/lib/auth/owner-context";
+import { movementCursorFilter, movementPageSize, toMovementPage, type MovementCursor } from "@/lib/movement-history";
 import { createClient } from "@/lib/supabase/server";
 import { remainingObligation } from "./domain";
 import { buildMemberAccounts, getStatementPayments, type MemberObligation, type MemberPaymentRow, type MemberStatement } from "./member-accounts";
@@ -66,6 +67,35 @@ export async function getMemberAccounts(db: Database, bandId: number, filters: M
     getMemberObligations(db, bandId, filters),
   ]);
   return buildMemberAccounts(members, obligations);
+}
+
+export async function getMemberPaymentBalances(db: Database, bandId: number) {
+  type BalanceRow = { id: number; name: string; pending_cop: number };
+  const page = async (from: number, to: number) => {
+    const { data, error } = await db.rpc("get_member_payment_balances", { requested_band_id: bandId })
+      .order("id").range(from, to).overrideTypes<BalanceRow[], { merge: false }>();
+    return { data: Array.isArray(data) ? data : null, error };
+  };
+  const first = await page(0, pageSize - 1);
+  if (first.error?.code === "PGRST202") {
+    return (await getMemberAccounts(db, bandId)).map(({ id, name, pendingCop }) => ({ id, name, pendingCop }));
+  }
+  const balances = await readAll<BalanceRow>((from, to) => from === 0 ? Promise.resolve(first) : page(from, to));
+  return balances.map(({ id, name, pending_cop }) => ({ id: Number(id), name, pendingCop: Number(pending_cop) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es-CO") || a.id - b.id);
+}
+
+export async function getMemberPaymentHistory(db: Database, bandId: number, cursor: MovementCursor | null) {
+  const ascending = cursor?.direction === "newer";
+  const query = db.from("payments").select("id,payment_number,member_id,amount_cop,paid_on,reference")
+    .eq("band_id", bandId).eq("beneficiary_type", "member");
+  const filtered = cursor
+    ? query.filter("paid_on", ascending ? "gte" : "lte", cursor.date).or(movementCursorFilter("paid_on", cursor))
+    : query;
+  const { data, error } = await filtered.order("paid_on", { ascending }).order("id", { ascending })
+    .limit(movementPageSize + 1).overrideTypes<Omit<MemberPaymentRow, "allocations">[], { merge: false }>();
+  if (error || !data) throw new Error("No se pudo consultar el historial de pagos.");
+  return toMovementPage(data, cursor, (row) => row.paid_on);
 }
 
 export async function getMemberPayments(db: Database, bandId: number, memberId?: number) {

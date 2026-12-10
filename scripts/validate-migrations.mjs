@@ -1,3 +1,4 @@
+import { deepStrictEqual } from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
@@ -126,6 +127,62 @@ try {
     "La creación transaccional de cotizaciones no produjo el borrador completo",
   );
 
+  const ownerId = "00000000-0000-4000-8000-000000000001";
+  const ownerEmail = "owner@example.com";
+  const firstReservation = "00000000-0000-4000-8000-000000000010";
+  const secondReservation = "00000000-0000-4000-8000-000000000011";
+  const hashes = ["a", "b", "c", "d", "e"].map((value) => value.repeat(64));
+  const replacement = ["1", "2", "3", "4", "5"].map((value) => value.repeat(64));
+  const recoveryGrants = await database.query(`
+    select
+      has_table_privilege('authenticated', 'private.password_recovery_sets', 'select') as browser_read,
+      has_function_privilege('anon', 'public.reserve_password_recovery_code(text,text,uuid)', 'execute') as guest_reserve,
+      has_function_privilege('authenticated', 'public.replace_password_recovery_codes(text,uuid,text[])', 'execute') as browser_replace
+  `);
+  assert(Object.values(recoveryGrants.rows[0]).every((allowed) => !allowed), "Los códigos solo admiten acceso desde el servidor");
+
+  try {
+    await database.exec("set role service_role");
+    async function recoveryQuery(sql, values) {
+      const { rows } = await database.query(sql, values);
+      return rows[0].result;
+    }
+    const rotate = (codes) => recoveryQuery("select public.replace_password_recovery_codes($1, $2, $3) as result", [ownerEmail, ownerId, codes]);
+    const reserve = (hash, id) => recoveryQuery("select public.reserve_password_recovery_code($1, $2, $3) as result", [ownerEmail, hash, id]);
+    const beginChange = (id) => recoveryQuery("select public.begin_password_recovery_change($1, $2) as result", [ownerEmail, id]);
+    const finish = (id, consumed) => recoveryQuery("select public.finish_password_recovery_code($1, $2, $3) as result", [ownerEmail, id, consumed]);
+    const count = () => recoveryQuery("select public.count_password_recovery_codes($1, $2) as result", [ownerEmail, ownerId]);
+
+    assert(await rotate(hashes) && await count() === 5, "La generación debe guardar cinco huellas");
+    for (let index = 0; index < 8; index++) {
+      assert(await reserve(null, firstReservation) === null, "Un código inválido debe aumentar los intentos");
+    }
+    assert(await reserve(hashes[0], firstReservation) === null, "El límite de intentos debe bloquear incluso un código válido temporalmente");
+    assert(await rotate(replacement), "La rotación autenticada restablece el límite de intentos");
+    assert(await reserve(hashes[0], firstReservation) === null, "Un código rotado debe dejar de funcionar");
+    assert(await reserve(replacement[0], firstReservation) === ownerId, "El código vigente debe asociarse con el mismo propietario");
+    assert(await reserve(replacement[1], secondReservation) === null, "El juego admite una sola recuperación activa");
+    assert(await rotate(hashes) === false, "La rotación no debe afectar una recuperación en curso");
+    assert(await finish(secondReservation, true) === false, "Otra reserva no puede consumir el juego");
+    assert(await beginChange(secondReservation) === false, "Otra reserva no puede iniciar el cambio");
+    assert(await beginChange(firstReservation) && await count() === 0, "El juego se bloquea antes de enviar el cambio a Supabase");
+    assert(await finish(firstReservation, false) && await count() === 5, "Un fallo confirmado permite conservar los códigos");
+    assert(await reserve(replacement[0], secondReservation) === ownerId, "El propietario puede reintentar tras un fallo confirmado");
+    assert(await beginChange(secondReservation), "La operación reintentada puede iniciar el cambio");
+    assert(await finish(secondReservation, true) && await count() === 0, "La recuperación consume todo el juego");
+    assert(await reserve(replacement[0], firstReservation) === null, "Un código consumido no se puede reutilizar");
+    assert(await rotate(hashes) && await reserve(hashes[0], firstReservation) === ownerId, "Un juego nuevo debe habilitar la recuperación");
+    await database.query("update private.password_recovery_sets set reserved_until = now() - interval '1 second' where owner_email = $1", [ownerEmail]);
+    assert(await beginChange(firstReservation) === false, "Una reserva vencida no puede iniciar el cambio");
+    assert(await reserve(hashes[1], secondReservation) === ownerId, "Una reserva vencida sin cambio permite reintentar");
+    assert(await beginChange(secondReservation), "La reserva nueva debe poder iniciar el cambio");
+    await database.query("update private.password_recovery_sets set reserved_until = now() - interval '1 second' where owner_email = $1", [ownerEmail]);
+    assert(await reserve(hashes[0], firstReservation) === null, "Un cambio iniciado conserva el bloqueo aunque caduque la reserva");
+    assert(await rotate(replacement), "La regeneración autenticada puede reemplazar un juego bloqueado después de vencer la reserva");
+  } finally {
+    await database.exec("reset role");
+  }
+
   const publicTables = await database.query(`
     select count(*)::integer as count
     from pg_class relation
@@ -214,6 +271,17 @@ try {
     assert(overview.memberPendingCop === 130000 && overview.expensePendingCop === 65000, "Inicio no descontó los pagos aplicados");
     const access = await database.query("select public.get_home_overview(2, '2026-10-17') as other, has_function_privilege('anon', 'public.get_home_overview(bigint,date)', 'EXECUTE') as anonymous");
     assert(access.rows[0].other === null && !access.rows[0].anonymous, "Inicio debe ser exclusivo del propietario de la agrupación");
+    const { report, empty, other, guest } = (await database.query(`select
+      public.get_monthly_statistics(1,'2026-10-17') as report,
+      public.get_monthly_statistics(1,'2026-11-01') as empty,
+      public.get_monthly_statistics(2,'2026-10-01') as other,
+      has_function_privilege('anon','public.get_monthly_statistics(bigint,date)','execute') as guest`)).rows[0];
+    deepStrictEqual(report, {
+      eventCount: overview.eventsThisMonth, contractedCop: overview.contractedThisMonthCop,
+      members: [{ memberId: 1, name: "Intérprete de prueba", eventCount: 1, contractedCop: 150_000 }],
+    });
+    deepStrictEqual(empty, { eventCount: 0, contractedCop: 0, members: [] });
+    assert(other === null && !guest, "Estadísticas debe ser exclusiva del propietario de la agrupación");
   } finally {
     await database.exec("reset role");
   }

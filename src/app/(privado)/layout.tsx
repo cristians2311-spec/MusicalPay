@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
-import { getAuthenticatedUser } from "@/lib/auth/owner-context";
+import { SessionIdleGuard } from "@/features/auth/components/session-idle-guard";
+import { getAuthenticatedUser, getOwnerSessionLock } from "@/lib/auth/owner-context";
+import { idleMs, lockPath } from "@/lib/auth/session-lock";
 import { hasSupabaseConfig } from "@/lib/env";
 import { getAuthorizedOwnerEmail } from "@/lib/server-env";
 
@@ -24,6 +26,13 @@ export default async function PrivateLayout({ children }: { children: ReactNode 
     redirect("/acceso-no-autorizado");
   }
 
-  return <AppShell>{children}</AppShell>;
+  const { lock, status } = await getOwnerSessionLock(user.id);
+  if (!lock || status === "expired") redirect("/iniciar-sesion");
+  if (status === "locked") redirect(lockPath);
+  return (
+    <SessionIdleGuard deadline={Math.min(lock.expires, lock.lastActive + idleMs)} sessionScope={lock.sid}>
+      <AppShell>{children}</AppShell>
+    </SessionIdleGuard>
+  );
 }
 

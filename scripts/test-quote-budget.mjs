@@ -220,7 +220,12 @@ try {
     coalesce(sum(c.amount_cop),0)::int as received, (e.agreed_price_cop-coalesce(sum(c.amount_cop),0))::int as pending
     from public.events e left join public.collections c on c.event_id=e.id and c.band_id=e.band_id where e.id=$1 group by e.id`, [id])).rows[0];
   assert.deepEqual(await customerBalance(withAdvance), { status: "confirmed", total: 500_000, received: 200_000, pending: 300_000 });
+  const monthlyStatistics = async () => (await db.query("select public.get_monthly_statistics(1,'2026-11-01') as report")).rows[0].report;
+  const beforePerformance = await monthlyStatistics();
   await finalizeEvent(withAdvance);
+  const afterPerformance = await monthlyStatistics();
+  assert.equal(afterPerformance.eventCount, beforePerformance.eventCount + 1);
+  assert.equal(afterPerformance.contractedCop, beforePerformance.contractedCop + 500_000);
   assert.deepEqual(await customerBalance(withAdvance), { status: "performed", total: 500_000, received: 200_000, pending: 300_000 });
   const receiptKey = "00000000-0000-4000-8000-000000000003";
   const collect = async (id, amount, key) => (await db.query("select public.register_event_collection($1,$2,1,'2026-11-13','','',$3) as id", [id, amount, key])).rows[0].id;
@@ -230,6 +235,9 @@ try {
   await assert.rejects(collect(withAdvance, 299_999, receiptKey), /otra operaci/i);
   await assert.rejects(collect(withAdvance, 1, "00000000-0000-4000-8000-000000000004"), /saldo/i);
   assert.deepEqual(await customerBalance(withAdvance), { status: "performed", total: 500_000, received: 500_000, pending: 0 });
+  assert.deepEqual(await monthlyStatistics(), afterPerformance);
+  const collectionTotals = async (bandId) => (await db.query("select * from public.get_collection_totals_by_event($1) order by event_id", [bandId])).rows;
+  assert.equal((await collectionTotals(1)).find(({ event_id }) => event_id === withAdvance)?.amount_cop, 500_000);
   assert.equal((await db.query("select count(*)::int as n from public.collections where event_id=$1", [withAdvance])).rows[0].n, 2);
   process.stdout.write("✓ Anticipo de $200.000, saldo de $300.000 antes y después de realizar y liquidación sin duplicados.\n");
 
@@ -296,8 +304,10 @@ try {
   const second = await presentation("2026-11-08", 80_000);
   const third = await presentation("2026-11-09", 115_000);
   const cancelled = await presentation("2026-11-10", 75_000);
+  const beforeRefund = await monthlyStatistics();
   await collect(cancelled, 10_000, "00000000-0000-4000-8000-000000000004");
   await db.query("select public.cancel_event($1,'Prueba de cancelación')", [cancelled]);
+  assert.deepEqual(await monthlyStatistics(), beforeRefund);
   await assert.rejects(collect(cancelled, 10_000, "00000000-0000-4000-8000-000000000005"), /evento/i);
   await assert.rejects(finalizeEvent(cancelled), /cancelado/i);
   const ledger = async () => (await db.query(`
@@ -315,6 +325,10 @@ try {
   for (const id of [second, third]) await finalizeEvent(id);
   await assert.rejects(db.query("select public.cancel_event($1,'Ya realizado')", [first]), /performed/i);
   const obligations = (await ledger()).map(({ id }) => id);
+  const beforePayments = await monthlyStatistics();
+  assert.deepEqual(beforePayments.members.find(({ memberId }) => memberId === musician), {
+    memberId: musician, name: "Luis Pérez", eventCount: 3, contractedCop: 285_000,
+  });
 
   // Represent a partial payment created before the registration contract existed.
   await db.exec("reset role");
@@ -339,11 +353,17 @@ try {
   const partialAllocations = (await db.query("select amount_cop::int as amount from public.payment_allocations where payment_id=$1 order by id", [partialPayment])).rows;
   assert.deepEqual(partialAllocations.map(({ amount }) => amount), [50_000, 40_000]);
   assert.deepEqual((await ledger()).map(({ pending }) => pending), [0, 40_000, 115_000]);
+  const memberBalances = async (bandId) => (await db.query("select * from public.get_member_payment_balances($1) order by id", [bandId])).rows;
+  assert.equal((await memberBalances(1)).find(({ id }) => id === musician)?.pending_cop, 155_000);
+  assert.deepEqual(await monthlyStatistics(), beforePayments);
   const pay = async (ids) => (await db.query("select public.register_member_payment($1,$2::bigint[],'2026-11-11',$3,'','',gen_random_uuid()) as id", [musician, ids, method])).rows[0].id;
   const grouped = await pay(obligations.slice(1));
   const applied = (await db.query("select amount_cop::int as amount from public.payment_allocations where payment_id=$1 order by obligation_id", [grouped])).rows;
   assert.deepEqual(applied.map(({ amount }) => amount), [40_000, 115_000]);
   assert.equal((await ledger()).reduce((sum, row) => sum + row.pending, 0), 0);
+  assert.equal((await memberBalances(1)).find(({ id }) => id === musician)?.pending_cop, 0);
+  assert.deepEqual(await monthlyStatistics(), beforePayments);
+  assert.equal((await collectionTotals(1)).find(({ event_id }) => event_id === cancelled)?.amount_cop, 10_000);
   await assert.rejects(pay(obligations.slice(2)), /no longer payable/i);
   assert.equal((await db.query("select count(*)::int as n from public.payments where member_id=$1", [musician])).rows[0].n, 3);
 
@@ -385,9 +405,27 @@ try {
     insert into auth.users values ('00000000-0000-4000-8000-000000000002','other@example.com');
     insert into public.app_users(user_id,band_id) values ('00000000-0000-4000-8000-000000000002',2);
     select set_config('test.uid','00000000-0000-4000-8000-000000000002',false);
+    insert into public.members(band_id,name) values (2,'Músico ajeno');
+    with client as (
+      insert into public.clients(band_id,name) values (2,'Cliente ajeno') returning id
+    ), event as (
+      insert into public.events(band_id,client_id,event_number,occasion,agreed_price_cop,event_date,half_tanda_units,venue)
+      select 2,id,1,'Evento ajeno',20000,'2026-11-11',2,'Salón ajeno' from client returning id
+    )
+    insert into public.collections(band_id,event_id,collection_number,amount_cop,received_on,payment_method_id,idempotency_key)
+    select 2,id,1,5000,'2026-11-11',(select id from public.payment_methods where band_id=2),gen_random_uuid() from event;
     set role authenticated;
   `);
   assert.deepEqual(await ledger(), []);
+  assert.equal(await monthlyStatistics(), null);
+  assert.deepEqual(await memberBalances(1), []);
+  assert.deepEqual(await collectionTotals(1), []);
+  assert.deepEqual((await memberBalances(2)).map(({ name, pending_cop }) => [name, pending_cop]), [["Músico ajeno", 0]]);
+  assert.deepEqual((await collectionTotals(2)).map(({ amount_cop }) => amount_cop), [5_000]);
+  assert.deepEqual((await db.query(`select
+    has_function_privilege('anon','public.get_collection_totals_by_event(bigint)','execute') as collections,
+    has_function_privilege('anon','public.get_member_payment_balances(bigint)','execute') as payments`
+  )).rows[0], { collections: false, payments: false });
   assert.deepEqual(await byEvent(withAdvance), []);
   assert.equal((await db.query("select id from storage.objects where name=$1", [prepared.path])).rows.length, 0);
   await assert.rejects(asService("select public.prepare_quote_issue($1,$2,$3)", ["00000000-0000-4000-8000-000000000002", prepared.id, prepared.revisionId]), /revisión/i);
@@ -413,6 +451,44 @@ try {
   } finally {
     await restored.close();
   }
+
+  await db.exec(`select set_config('test.uid','00000000-0000-4000-8000-000000000001',false)`);
+  const volumeEvent = await newEvent("2028-11-01");
+  let previousVolume = 0;
+  for (const volume of [500, 1000, 5000]) {
+    await db.exec("reset role");
+    await db.query(`
+      insert into public.collections(band_id,event_id,collection_number,amount_cop,received_on,payment_method_id,idempotency_key)
+      select 1,$1,700000+i,42,date '2028-11-01'+(i % 5),$2,gen_random_uuid() from generate_series($3::int,$4::int) i
+    `, [volumeEvent, method, previousVolume + 1, volume]);
+    await db.query(`
+      insert into public.payments(band_id,payment_number,beneficiary_type,member_id,amount_cop,paid_on,payment_method_id,idempotency_key)
+      select 1,700000+i,'member',$1,42,date '2028-11-01'+(i % 5),$2,gen_random_uuid() from generate_series($3::int,$4::int) i
+    `, [musician, method, previousVolume + 1, volume]);
+    await db.exec("analyze public.collections; analyze public.payments; set role authenticated");
+    assert.equal((await collectionTotals(1)).find(({ event_id }) => event_id === volumeEvent)?.amount_cop, 42 * volume);
+    assert.equal((await memberBalances(1)).find(({ id }) => id === musician)?.pending_cop, 0);
+    for (const [table, date, condition] of [["collections", "received_on", ""], ["payments", "paid_on", "and beneficiary_type='member'"]]) {
+      const ordered = `select id, ${date}::text as day from public.${table} where band_id=1 ${condition}`;
+      const order = `order by ${date} desc,id desc`;
+      const first = (await db.query(`${ordered} ${order} limit 26`)).rows;
+      const boundary = first[24];
+      const next = (await db.query(`${ordered} and ${date}<=$1 and (${date}<$1 or (${date}=$1 and id<$2)) ${order} limit 26`, [boundary.day, boundary.id])).rows;
+      const back = (await db.query(`${ordered} and ${date}>=$1 and (${date}>$1 or (${date}=$1 and id>$2)) order by ${date},id limit 26`, [next[0].day, next[0].id])).rows;
+      const reference = (await db.query(`${ordered} ${order} limit 51`)).rows;
+      assert.equal(first.length, 26);
+      assert.equal(next.length, 26);
+      assert.deepEqual([...first.slice(0, 25), ...next], reference);
+      assert.deepEqual(back.toReversed(), first.slice(0, 25));
+      if (process.env.MUSICALPAY_FINANCIAL_EXPLAIN === "1") {
+        const plan = await db.query(`explain (analyze, buffers, format json) ${ordered} ${order} limit 26`);
+        const execution = plan.rows[0]["QUERY PLAN"][0];
+        process.stdout.write(`${table} (${volume}): ${JSON.stringify(execution)}\n`);
+      }
+    }
+    previousVolume = volume;
+  }
+  process.stdout.write("✓ Saldos e historiales de cobros y pagos comprobados con 500, 1.000 y 5.000 movimientos ficticios por historial.\n");
 } finally {
   await db.close();
 }

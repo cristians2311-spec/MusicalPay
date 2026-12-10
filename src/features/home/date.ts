@@ -5,3 +5,7 @@ const colombianDate = new Intl.DateTimeFormat("en-CA", {
 export function getBogotaDate(now = new Date()) {
   return colombianDate.format(now);
 }
+
+export function isPastBogotaDate(date: string | null | undefined, now = new Date()) {
+  return Boolean(date && date < getBogotaDate(now));
+}

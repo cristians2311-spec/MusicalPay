@@ -13,21 +13,22 @@ vi.mock("react", async (importOriginal) => ({
 
 import { DocumentActions } from "./document-actions";
 
-type Props = { children?: ReactNode; className?: string; role?: string; href?: string; onClick?: () => Promise<void> };
+type Props = { children?: ReactNode; className?: string; role?: string; href?: string; disabled?: boolean; onClick?: () => Promise<void> };
+type ExpirationProps = Pick<Parameters<typeof DocumentActions>[0], "expiresOn" | "expired">;
 
-function renderActions() {
+function renderActions(expiration: ExpirationProps = {}) {
   hooks.cursor = 0;
-  const tree = DocumentActions({ quoteId: 12, quoteNumber: 11, title: "Cotización", revisionNumber: 1 });
+  const tree = DocumentActions({ quoteId: 12, quoteNumber: 11, title: "Cotización", revisionNumber: 1, ...expiration });
   return Children.toArray(tree.props.children).filter((item): item is ReactElement<Props> => isValidElement<Props>(item));
 }
 
-function actionButton(className: string) {
-  const button = renderActions().find((node) => node.props.className === className);
+function actionButton(className: string, expiration?: ExpirationProps) {
+  const button = renderActions(expiration).find((node) => node.props.className === className);
   if (!button?.props.onClick) throw new Error(`Falta el botón ${className}`);
-  return { label: button.props.children, click: button.props.onClick };
+  return { label: button.props.children, click: button.props.onClick, disabled: button.props.disabled };
 }
 
-const shareButton = () => actionButton("primary-button");
+const shareButton = (expiration?: ExpirationProps) => actionButton("primary-button", expiration);
 const status = () => renderActions().find((node) => node.props.role === "status");
 const statusText = () => Children.toArray(status()?.props.children).filter((child) => typeof child === "string").join("").trim();
 
@@ -56,7 +57,7 @@ describe("compartir el PDF existente", () => {
 
   it("descarga el blob ya recibido cuando el navegador no admite compartir archivos", async () => {
     await shareButton().click();
-    expect(fetchPdf).toHaveBeenCalledExactlyOnceWith("/api/cotizaciones/12/pdf?revision=1", { cache: "no-store" });
+    expect(fetchPdf).toHaveBeenCalledExactlyOnceWith("/api/cotizaciones/12/pdf?revision=1&compartir=1", { cache: "no-store" });
     expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(blob);
     expect(link.href).toBe("blob:pdf-local");
     expect(link.download).toBe("Cotizacion-COT-000011-R1.pdf");
@@ -120,5 +121,39 @@ describe("compartir el PDF existente", () => {
     expect(link.click).not.toHaveBeenCalled();
     expect(shareButton().label).toBe("Compartir PDF");
     expect(statusText()).toBe("No fue posible preparar el PDF. Inténtalo de nuevo.");
+  });
+
+  it("deshabilita compartir una cotización vencida y conserva la descarga de su copia", async () => {
+    const expired = { expired: true };
+    expect(shareButton(expired).disabled).toBe(true);
+    await shareButton(expired).click();
+    expect(fetchPdf).not.toHaveBeenCalled();
+
+    await actionButton("secondary-button", expired).click();
+    expect(fetchPdf).toHaveBeenCalledExactlyOnceWith("/api/cotizaciones/12/pdf?revision=1", { cache: "no-store" });
+    expect(link.download).toBe("Cotizacion-COT-000011-R1-VIGENCIA-VENCIDA.pdf");
+  });
+
+  it("bloquea un PDF ya preparado al pasar la medianoche en Colombia", async () => {
+    const nativeShare = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share: nativeShare });
+    const expiration = { expiresOn: "2026-12-10" };
+    vi.setSystemTime(new Date("2026-12-11T04:59:00Z"));
+    await shareButton(expiration).click();
+    expect(shareButton(expiration).label).toBe("Abrir menú de compartir");
+
+    vi.setSystemTime(new Date("2026-12-11T05:00:00Z"));
+    await shareButton(expiration).click();
+    expect(shareButton(expiration).disabled).toBe(true);
+    expect(nativeShare).not.toHaveBeenCalled();
+    expect(link.click).not.toHaveBeenCalled();
+  });
+
+  it("deshabilita compartir si el servidor detecta que la vigencia ya terminó", async () => {
+    fetchPdf.mockResolvedValue(new Response(null, { status: 409 }));
+    await shareButton().click();
+    expect(shareButton().disabled).toBe(true);
+    expect(statusText()).toContain("Vigencia vencida");
+    expect(link.click).not.toHaveBeenCalled();
   });
 });

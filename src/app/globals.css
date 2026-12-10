@@ -266,6 +266,7 @@ details[open] > summary { margin-bottom: 12px; }
 .login-panel__copy h1 { font-size: clamp(2.2rem, 7vw, 3.2rem); line-height: 1.1; letter-spacing: -.04em; margin: 20px 0; }
 .login-panel__copy p { margin: 0; color: var(--ink-soft); font-size: .95rem; line-height: 1.65; max-width: 42ch; }
 .login-actions { display: grid; gap: 16px; margin-top: 32px; }
+.login-credentials { display: grid; gap: 12px; }
 .google-button { min-height: 56px; font-size: .95rem; }
 .google-mark { display: grid; place-items: center; width: 26px; height: 26px; background: white; color: var(--ink); border-radius: 50%; font-weight: 800; }
 .login-hint { font-size: .8rem; text-align: center; color: var(--ink-soft); margin: 0; }

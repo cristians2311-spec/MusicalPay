@@ -24,8 +24,8 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
         </section>
         <article className="content-card">
           <div className="section-heading"><div><span className="eyebrow">Reporte por músico</span><h2>Participaciones</h2></div></div>
-          {stats.members.length ? <div className="record-list">{stats.members.map(({ memberId, name, events, value }) => (
-            <article className="record-row" key={memberId}><div className="record-avatar" aria-hidden="true">{events.size}</div><div className="record-row__body"><strong>{name}</strong><span>{events.size} {events.size === 1 ? "evento" : "eventos"}</span><small>{formatCop(value)} contratado</small></div></article>
+          {stats.members.length ? <div className="record-list">{stats.members.map(({ memberId, name, eventCount, contractedCop }) => (
+            <article className="record-row" key={memberId}><div className="record-avatar" aria-hidden="true">{eventCount}</div><div className="record-row__body"><strong>{name}</strong><span>{eventCount} {eventCount === 1 ? "evento" : "eventos"}</span><small>{formatCop(contractedCop)} contratado</small></div></article>
           ))}</div> : <div className="empty-state"><h3>Sin participaciones en este mes</h3><p>Las participaciones realizadas aparecerán en este reporte.</p></div>}
         </article>
       </> : <p className="action-message action-message--error" role="alert">No se pudo cargar el reporte. Vuelve a intentar con el mes seleccionado.</p>}
