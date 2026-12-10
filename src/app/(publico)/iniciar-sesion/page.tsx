@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/iniciar-se
           <div className="login-panel__copy">
             <span className="login-private">Acceso privado</span>
             <h1>Bienvenido de nuevo</h1>
-            <p>Ingresa con tu cuenta para administrar la agrupación.</p>
+            <p>Ingresa con tu correo y contraseña para administrar la agrupación.</p>
           </div>
           {message ? <p className="form-error" role="alert">{message}</p> : null}
           {clave === "actualizada" && <p className="form-message" role="status">Tu contraseña se actualizó. Ya puedes iniciar sesión.</p>}

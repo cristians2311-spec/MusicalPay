@@ -2,7 +2,7 @@
 
 ## 1. Correo y contraseña
 
-- El formulario de inicio de sesión ofrece correo y contraseña con autocompletado. Google queda como respaldo durante la transición.
+- El formulario de inicio de sesión ofrece correo y contraseña con autocompletado y acceso a la recuperación por código.
 - El servidor comprueba el correo autorizado y el perfil activo del propietario. La activación de la contraseña se hace sobre el usuario existente de Supabase para conservar su identificador, agrupación y permisos.
 - Pruebas de aceptación. Inicio con la cuenta autorizada, rechazo de credenciales incorrectas y de cuentas sin perfil activo, y cierre de sesión desde Configuración.
 

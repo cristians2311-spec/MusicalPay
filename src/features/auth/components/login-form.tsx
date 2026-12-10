@@ -4,7 +4,6 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 
 import { signInWithPasswordAction, type PasswordSignInState } from "@/features/auth/actions";
-import { createClient } from "@/lib/supabase/browser";
 
 type LoginFormProps = {
   configured: boolean;
@@ -17,37 +16,9 @@ export function LoginForm({ configured, resume = false }: LoginFormProps) {
     message: "",
   });
   const [email, setEmail] = useState("");
-  const [googlePending, setGooglePending] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
-
-  async function signInWithGoogle() {
-    setGooglePending(true);
-    setGoogleError(null);
-
-    try {
-      const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          scopes: "openid",
-          queryParams: {
-            prompt: "select_account",
-          },
-        },
-      });
-
-      if (signInError) {
-        throw signInError;
-      }
-    } catch {
-      setGoogleError("No fue posible iniciar sesión con Google. Inténtalo otra vez.");
-      setGooglePending(false);
-    }
-  }
 
   return (
-    <div className="login-actions" aria-busy={googlePending}>
+    <div className="login-actions">
       <form action={submitPassword} className="login-credentials" aria-busy={passwordPending}>
         {resume && <input type="hidden" name="resume" value="1" />}
         <div className="field-group">
@@ -84,29 +55,19 @@ export function LoginForm({ configured, resume = false }: LoginFormProps) {
           className="primary-button primary-button--full"
           type="submit"
           aria-busy={passwordPending}
-          disabled={!configured || passwordPending || googlePending}
+          disabled={!configured || passwordPending}
         >
           {passwordPending ? "Ingresando…" : resume ? "Desbloquear con contraseña" : "Entrar"}
         </button>
       </form>
       <Link href="/recuperar-contrasena" className="text-link">Olvidé mi contraseña</Link>
-      {!resume && <button
-        className="secondary-button secondary-button--full"
-        type="button"
-        onClick={signInWithGoogle}
-        aria-busy={googlePending}
-        disabled={!configured || googlePending || passwordPending}
-      >
-        {googlePending ? "Abriendo Google…" : "Continuar con Google"}
-      </button>}
       {configured ? (
         <p className="login-hint">Solo la cuenta autorizada puede entrar.</p>
       ) : (
         <p className="form-message" role="status">
-          Completa las variables de Supabase en <code>.env.local</code> para habilitar el acceso.
+          El acceso todavía no está configurado en este despliegue.
         </p>
       )}
-      {googleError ? <p className="form-error" role="alert">{googleError}</p> : null}
     </div>
   );
 }
