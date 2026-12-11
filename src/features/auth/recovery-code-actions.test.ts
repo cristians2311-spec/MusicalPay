@@ -20,8 +20,8 @@ vi.mock("@/lib/operational-log", () => ({ logOperationalFailure: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { signOut: mocks.clearBrowser } }),
 }));
-vi.mock("./recovery-client", () => ({
-  createRecoveryClient: () => ({ auth: {
+vi.mock("./isolated-auth-client", () => ({
+  createIsolatedAuthClient: () => ({ auth: {
     verifyOtp: mocks.verifyOtp, updateUser: mocks.updateUser, signOut: mocks.signOut,
   } }),
 }));

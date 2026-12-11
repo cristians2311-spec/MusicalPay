@@ -4,11 +4,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { getAuthorizedOwnerEmail } from "@/lib/server-env";
 import { hasSupabaseConfig } from "@/lib/env";
 import { logOperationalFailure } from "@/lib/operational-log";
-import { createRecoveryClient } from "./recovery-client";
+import { createIsolatedAuthClient } from "./isolated-auth-client";
 
 export function createRecoveryCodesAdmin() {
   const key = process.env.SUPABASE_SECRET_KEY?.trim();
-  return hasSupabaseConfig() && key?.startsWith("sb_secret_") ? createRecoveryClient(key, 8000) : null;
+  return hasSupabaseConfig() && key?.startsWith("sb_secret_") ? createIsolatedAuthClient(key, 8000) : null;
 }
 
 export function generateRecoveryCodes() {

@@ -7,7 +7,7 @@ import { findOwnerContext, findOwnerProfile } from "@/lib/auth/owner-context";
 import { logOperationalFailure } from "@/lib/operational-log";
 import { getAuthorizedOwnerEmail } from "@/lib/server-env";
 import { createClient } from "@/lib/supabase/server";
-import { createRecoveryClient } from "./recovery-client";
+import { createIsolatedAuthClient } from "./isolated-auth-client";
 import { createRecoveryCodesAdmin, generateRecoveryCodes, hashRecoveryCode } from "./recovery-codes";
 import { readNewPassword, recoveryEmailSchema } from "./recovery";
 
@@ -38,7 +38,7 @@ export async function generateRecoveryCodesAction(form: FormData): Promise<Gener
     return { error: "Escribe tu contraseña actual." };
   }
 
-  const client = createRecoveryClient(undefined, 8000);
+  const client = createIsolatedAuthClient(undefined, 8000);
   const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (data.session) {
     const { error: signOutError } = await client.auth.signOut({ scope: "local" });
@@ -80,7 +80,7 @@ export async function recoverWithCodeAction(_state: RecoveryState, form: FormDat
   if (typeof ownerId !== "string") return invalidCode;
 
   let consumed = false;
-  const client = createRecoveryClient(undefined, 8000);
+  const client = createIsolatedAuthClient(undefined, 8000);
   try {
     const { data: recovery, error: linkError } = await admin.auth.admin.generateLink({ type: "recovery", email: email.data });
     if (linkError || recovery.user?.id !== ownerId || !recovery.properties?.hashed_token) return serviceError;
