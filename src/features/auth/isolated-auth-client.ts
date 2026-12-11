@@ -3,7 +3,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseConfig } from "@/lib/env";
 
-export function createRecoveryClient(key?: string, timeout?: number) {
+export function createIsolatedAuthClient(key?: string, timeout?: number) {
   const { supabaseUrl, supabasePublishableKey } = getSupabaseConfig();
   return createClient(supabaseUrl, key ?? supabasePublishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
