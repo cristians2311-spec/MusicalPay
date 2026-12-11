@@ -14,29 +14,23 @@ export async function createEventExpenseAction(
 ): Promise<ExpenseFormState> {
   const parsed = eventExpenseSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { status: "error", message: "Revisa los datos del gasto." };
+  const sourceExpense = formData.get("expenseId");
+  const sourceExpenseId = sourceExpense ? Number(sourceExpense) : null;
+  if (sourceExpenseId !== null && (!Number.isSafeInteger(sourceExpenseId) || sourceExpenseId <= 0)) return { status: "error", message: "Gasto presupuestado inválido." };
   try {
-    const owner = await requireOwnerContext();
+    await requireOwnerContext();
     const supabase = await createClient();
-    const [{ data: event }, { data: category }] = await Promise.all([
-      supabase.from("events").select("id").eq("id", parsed.data.eventId).eq("band_id", owner.bandId).neq("operational_status", "cancelled").maybeSingle(),
-      supabase.from("expense_categories").select("id").eq("id", parsed.data.categoryId).eq("band_id", owner.bandId).eq("is_active", true).maybeSingle(),
-    ]);
-    if (!event || !category) return { status: "error", message: "El evento o la categoría ya no está disponible." };
-    const values = {
-      actual_amount_cop: parsed.data.amountCop,
-      band_id: owner.bandId,
-      category_id: parsed.data.categoryId,
-      description: parsed.data.description,
-      event_id: parsed.data.eventId,
-      expense_date: parsed.data.expenseDate,
-      notes: parsed.data.notes || null,
-      payee_name: parsed.data.payeeName,
-    };
-    const sourceExpenseId = Number(formData.get("expenseId"));
-    if (formData.get("expenseId") && (!Number.isSafeInteger(sourceExpenseId) || sourceExpenseId <= 0)) return { status: "error", message: "Gasto presupuestado inválido." };
-    const { error } = sourceExpenseId
-      ? await supabase.from("event_expenses").update(values).eq("id", sourceExpenseId).eq("event_id", parsed.data.eventId).eq("band_id", owner.bandId).is("actual_amount_cop", null).select("id").single()
-      : await supabase.from("event_expenses").insert(values);
+    const { error } = await supabase.rpc("register_event_expense", {
+      requested_event_id: parsed.data.eventId,
+      requested_category_id: parsed.data.categoryId,
+      requested_description: parsed.data.description,
+      requested_payee_name: parsed.data.payeeName,
+      requested_amount_cop: parsed.data.amountCop,
+      requested_expense_date: parsed.data.expenseDate,
+      requested_notes: parsed.data.notes || null,
+      requested_expense_id: sourceExpenseId,
+    });
+    if (error && ["22023", "23514", "P0002"].includes(error.code)) return { status: "error", message: error.message };
     if (error) throw error;
     revalidatePath(`/eventos/${parsed.data.eventId}`);
     revalidatePath("/inicio");

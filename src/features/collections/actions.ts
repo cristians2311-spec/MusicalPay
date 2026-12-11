@@ -15,36 +15,31 @@ export async function createCollectionAction(
 ): Promise<CollectionFormState> {
   const parsed = collectionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { status: "error", message: "Revisa los datos del cobro." };
+  const { eventId, amountCop, paymentMethodId, receivedOn, reference, notes, idempotencyKey } = parsed.data;
 
   try {
-    const owner = await requireOwnerContext();
+    await requireOwnerContext();
     const supabase = await createClient();
-    const [{ data: event }, { data: method }] = await Promise.all([
-      supabase.from("events").select("id").eq("id", parsed.data.eventId).eq("band_id", owner.bandId).neq("operational_status", "cancelled").maybeSingle(),
-      supabase.from("payment_methods").select("id").eq("id", parsed.data.paymentMethodId).eq("band_id", owner.bandId).eq("is_active", true).maybeSingle(),
-    ]);
-    if (!event) return { status: "error", message: "El evento no está disponible." };
-    if (!method) return { status: "error", message: "El medio de pago no está disponible." };
-
-    const { data: collectionNumber, error: numberError } = await supabase.rpc("next_document_number", { requested_type: "collection" });
-    if (numberError) throw numberError;
-    const { error } = await supabase.from("collections").insert({
-      amount_cop: parsed.data.amountCop,
-      band_id: owner.bandId,
-      collection_number: Number(collectionNumber),
-      event_id: parsed.data.eventId,
-      idempotency_key: crypto.randomUUID(),
-      notes: parsed.data.notes || null,
-      payment_method_id: parsed.data.paymentMethodId,
-      received_on: parsed.data.receivedOn,
-      reference: parsed.data.reference || null,
+    const { error } = await supabase.rpc("register_event_collection", {
+      requested_event_id: eventId,
+      requested_amount_cop: amountCop,
+      requested_payment_method_id: paymentMethodId,
+      requested_received_on: receivedOn,
+      requested_reference: reference,
+      requested_notes: notes,
+      requested_idempotency_key: idempotencyKey,
     });
-    if (error) throw error;
-  } catch (error) {
-    return { status: "error", message: error instanceof Error ? error.message : "No fue posible registrar el cobro." };
+    if (error) {
+      if (["22023", "23514", "P0002"].includes(error.code)) return { status: "error", message: error.message };
+      throw error;
+    }
+  } catch {
+    return { status: "error", message: "No fue posible registrar el cobro. Inténtalo nuevamente." };
   }
 
   revalidatePath("/cobros");
+  revalidatePath("/cobros/nuevo");
+  revalidatePath(`/eventos/${eventId}`);
   revalidatePath("/inicio");
   redirect("/cobros?creado=1");
 }

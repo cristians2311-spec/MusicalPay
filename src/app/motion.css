@@ -1,0 +1,56 @@
+/* Feedback, not page choreography: only the state a person just changed moves. */
+.primary-button, .secondary-button, .google-button {
+  transition: transform 120ms var(--ease-out), background-color 160ms ease, border-color 160ms ease;
+}
+.nav-link, .role-option span, a.record-row, .more-card { transition: background-color 140ms ease, color 140ms ease; }
+[data-icon="arrow-right"] { transition: transform 160ms var(--ease-out); }
+.primary-button:active:not(:disabled), .secondary-button:active:not(:disabled), .google-button:active:not(:disabled) { transform: scale(.98); }
+.primary-button:focus-visible:active, .secondary-button:focus-visible:active, .google-button:focus-visible:active { transform: none; transition-duration: 0s; }
+@media (hover: hover) and (pointer: fine) {
+  button:disabled:hover { transform: none; }
+  .icon-button:hover { background: var(--surface-soft); }
+  .nav-link:hover { color: var(--ink); background: var(--surface-soft); }
+  .mobile-navigation .nav-link:hover { color: white; background: #3a3d37; }
+  .primary-button:hover:not(:disabled), .google-button:hover:not(:disabled) { background: #3d4439; }
+  .secondary-button:hover:not(:disabled) { background: var(--surface-soft); }
+  .text-link:hover { text-decoration: underline; }
+  .quiet-button:hover:not(:disabled) { color: var(--ink); background: var(--surface-soft); }
+  a.record-row:hover { background: var(--paper); }
+  .more-card:hover { color: var(--accent); }
+  .home-intro__action .primary-button:hover:not(:disabled) { background: var(--accent-strong); }
+  .text-link:not(:focus-visible):hover [data-icon="arrow-right"],
+  .more-card:not(:focus-visible):hover [data-icon="arrow-right"] { transform: translateX(3px); }
+}
+
+/* The status is always readable; these transitions never postpone a result. */
+.budget-result { transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease; }
+.action-message { transition: opacity 160ms var(--ease-out); }
+@starting-style { .action-message { opacity: .75; } }
+
+/* These loops exist only for a real pending operation, never on idle screens. */
+:is(.primary-button, .secondary-button, .quiet-button, .google-button)[aria-busy="true"],
+form[aria-busy="true"] .primary-button,
+.login-actions[aria-busy="true"] .google-button,
+.document-actions[aria-busy="true"] .primary-button,
+.budget-save-format[aria-busy="true"] .secondary-button { opacity: 1; cursor: progress; }
+.quiet-button[aria-busy="true"] { display: inline-flex; align-items: center; gap: 8px; }
+:is(.primary-button, .secondary-button, .quiet-button, .google-button)[aria-busy="true"]::before,
+form[aria-busy="true"] .primary-button::before,
+.login-actions[aria-busy="true"] .google-button::before,
+.document-actions[aria-busy="true"] .primary-button::before,
+.budget-save-format[aria-busy="true"] .secondary-button::before {
+  content: ""; display: block; flex-shrink: 0; width: 14px; height: 14px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: mp-spin 700ms linear infinite;
+}
+.login-actions[aria-busy="true"] .google-mark { display: none; }
+.loading-screen__line { animation: mp-loading 1.4s ease-in-out infinite alternate; }
+.loading-screen__line:nth-last-child(2) { animation-delay: 120ms; }
+.loading-screen__line:last-child { animation-delay: 240ms; }
+@keyframes mp-spin { to { transform: rotate(1turn); } }
+@keyframes mp-loading { from { opacity: .45; } to { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) {
+  .loading-screen__line { animation: none; }
+  :is(.primary-button, .secondary-button, .quiet-button, .google-button)::before { animation: none !important; }
+  .primary-button:active:not(:disabled), .secondary-button:active:not(:disabled), .google-button:active:not(:disabled) { transform: none; }
+}

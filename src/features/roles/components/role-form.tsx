@@ -15,7 +15,7 @@ export function RoleForm() {
   }, [state]);
 
   return (
-    <form ref={formRef} action={formAction} className="record-form">
+    <form aria-busy={pending} ref={formRef} action={formAction} className="record-form">
       <div className="form-section-heading">
         <span className="eyebrow">Configuración</span>
         <h2>Crear rol</h2>

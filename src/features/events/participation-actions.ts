@@ -16,46 +16,56 @@ export async function addEventParticipationAction(
   const parsed = eventParticipationSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { status: "error", message: "Revisa el músico, el rol y el valor." };
   try {
-    const owner = await requireOwnerContext();
+    await requireOwnerContext();
     const supabase = await createClient();
-    const [{ data: event }, { data: memberRole }] = await Promise.all([
-      supabase.from("events").select("id,operational_status").eq("id", parsed.data.eventId).eq("band_id", owner.bandId).maybeSingle(),
-      supabase.from("member_roles").select("member_id,role_id").eq("band_id", owner.bandId).eq("member_id", parsed.data.memberId).eq("role_id", parsed.data.roleId).maybeSingle(),
-    ]);
-    if (!event || event.operational_status === "cancelled" || event.operational_status === "performed") return { status: "error", message: "Este evento ya no admite cambios de músicos." };
-    if (!memberRole) return { status: "error", message: "El músico no tiene asignado ese rol." };
-    const { data: participation, error } = await supabase.from("event_participations").insert({
-      agreed_fee_cop: parsed.data.agreedFeeCop,
-      band_id: owner.bandId,
-      event_id: parsed.data.eventId,
-      member_id: parsed.data.memberId,
-      notes: parsed.data.notes || null,
-    }).select("id").single();
+    const { error } = await supabase.rpc("add_event_participation", {
+      requested_event_id: parsed.data.eventId,
+      requested_member_id: parsed.data.memberId,
+      requested_role_id: parsed.data.roleId,
+      requested_fee_cop: parsed.data.agreedFeeCop,
+      requested_notes: parsed.data.notes || null,
+    });
+    if (error?.code === "23505") return { status: "error", message: "Este músico ya está asignado al evento." };
+    if (error && ["22023", "23514", "P0002"].includes(error.code)) return { status: "error", message: error.message };
     if (error) throw error;
-    const { error: roleError } = await supabase.from("event_participation_roles").insert({ band_id: owner.bandId, participation_id: participation.id, role_id: parsed.data.roleId });
-    if (roleError) {
-      await supabase.from("event_participations").delete().eq("id", participation.id).eq("band_id", owner.bandId);
-      throw roleError;
-    }
     revalidatePath(`/eventos/${parsed.data.eventId}`);
     return { status: "success", message: "Músico agregado al evento." };
-  } catch (error) {
-    const message = error instanceof Error && error.message.includes("duplicate") ? "Este músico ya está asignado al evento." : error instanceof Error ? error.message : "No fue posible agregar el músico.";
-    return { status: "error", message };
+  } catch {
+    return { status: "error", message: "No fue posible agregar el músico." };
   }
 }
 
 export async function markEventPerformedAction(formData: FormData) {
   const eventId = Number(formData.get("eventId"));
   if (!Number.isSafeInteger(eventId) || eventId <= 0) return;
+  const performed: number[] = [];
+  const absent: number[] = [];
+  const roster: Record<string, string> = {};
+  for (const [field, value] of formData) {
+    if (!field.startsWith("attendance-")) continue;
+    const participantId = Number(field.slice("attendance-".length));
+    const attendance = typeof value === "string" ? /^(performed|absent):(\d+:\d+)$/.exec(value) : null;
+    if (!Number.isSafeInteger(participantId) || participantId <= 0 || !attendance) {
+      redirect(`/eventos/${eventId}?error=nomina`);
+    }
+    (attendance[1] === "performed" ? performed : absent).push(participantId);
+    roster[participantId] = attendance[2];
+  }
   const owner = await requireOwnerContext();
   const supabase = await createClient();
   if (!owner.bandId) return;
-  const { error } = await supabase.rpc("finish_event", { requested_event_id: eventId });
-  if (error) redirect(`/eventos/${eventId}?error=nomina`);
+  const { error } = await supabase.rpc("finish_event_with_attendance", {
+    requested_event_id: eventId,
+    performed_participant_ids: performed,
+    absent_participant_ids: absent,
+    expected_roster: roster,
+  });
+  if (error) redirect(`/eventos/${eventId}?error=${error.code === "23514" || error.code === "P0001" ? "nomina" : "cierre"}`);
   revalidatePath(`/eventos/${eventId}`);
   revalidatePath("/eventos");
   revalidatePath("/pagos");
+  revalidatePath("/cobros");
+  revalidatePath("/inicio");
 }
 
 export async function cancelEventAction(formData: FormData) {
@@ -65,9 +75,10 @@ export async function cancelEventAction(formData: FormData) {
   await requireOwnerContext();
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_event", { requested_event_id: eventId, requested_reason: reason });
-  if (error) throw new Error("No fue posible cancelar el evento.");
+  if (error) redirect(`/eventos/${eventId}?error=cancelacion`);
   revalidatePath(`/eventos/${eventId}`);
   revalidatePath("/eventos");
   revalidatePath("/cobros");
+  revalidatePath("/cobros/nuevo");
   revalidatePath("/inicio");
 }

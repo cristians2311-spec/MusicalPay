@@ -1,30 +1,21 @@
+import Link from "next/link";
+
+import { DirectoryPagination } from "@/components/ui/directory-pagination";
 import { Icon } from "@/components/ui/icon";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { directorySearchMaxLength, getDirectoryFilters, getMemberDirectory, type DirectorySearchParams } from "@/features/directory/data";
 import { toggleMemberArchiveAction } from "@/features/members/actions";
 import { MemberForm } from "@/features/members/components/member-form";
 import { findOwnerContext } from "@/lib/auth/owner-context";
 import { createClient } from "@/lib/supabase/server";
 
-type MemberRow = {
-  archived_at: string | null;
-  id: number;
-  is_owner_profile: boolean;
-  name: string;
-  nickname: string | null;
-  notes: string | null;
-  phone: string | null;
-};
-
-type RoleRow = {
-  id: number;
-  name: string;
-};
-
 export default async function MusiciansPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; estado?: string }>;
+  searchParams: Promise<DirectorySearchParams>;
 }) {
-  const { q = "", estado = "activos" } = await searchParams;
+  const filters = getDirectoryFilters(await searchParams);
+  const { q, estado, page } = filters;
   const ownerResult = await findOwnerContext();
 
   if (!ownerResult.context) {
@@ -42,49 +33,7 @@ export default async function MusiciansPage({
   }
 
   const supabase = await createClient();
-  let memberQuery = supabase
-    .from("members")
-    .select("id,name,nickname,phone,notes,is_owner_profile,archived_at")
-    .eq("band_id", ownerResult.context.bandId)
-    .order("is_owner_profile", { ascending: false })
-    .order("name");
-
-  memberQuery = estado === "archivados"
-    ? memberQuery.not("archived_at", "is", null)
-    : memberQuery.is("archived_at", null);
-  if (q.trim()) {
-    memberQuery = memberQuery.ilike("name", `%${q.trim().replaceAll("%", "")}%`);
-  }
-
-  const [memberResult, roleResult, assignmentResult] = await Promise.all([
-    memberQuery,
-    supabase
-      .from("roles")
-      .select("id,name")
-      .eq("band_id", ownerResult.context.bandId)
-      .eq("is_active", true)
-      .order("sort_order")
-      .order("name"),
-    supabase
-      .from("member_roles")
-      .select("member_id,role_id")
-      .eq("band_id", ownerResult.context.bandId),
-  ]);
-
-  const members = (memberResult.data ?? []) as MemberRow[];
-  const roles = (roleResult.data ?? []) as RoleRow[];
-  const roleNamesById = new Map(roles.map((role) => [role.id, role.name]));
-  const roleNamesByMember = new Map<number, string[]>();
-
-  for (const assignment of assignmentResult.data ?? []) {
-    const roleName = roleNamesById.get(Number(assignment.role_id));
-    if (!roleName) continue;
-    const memberRoles = roleNamesByMember.get(Number(assignment.member_id)) ?? [];
-    memberRoles.push(roleName);
-    roleNamesByMember.set(Number(assignment.member_id), memberRoles);
-  }
-
-  const loadError = memberResult.error || roleResult.error || assignmentResult.error;
+  const { members, roles, hasNextPage, error } = await getMemberDirectory(supabase, ownerResult.context.bandId, filters);
 
   return (
     <div className="page-stack">
@@ -94,12 +43,10 @@ export default async function MusiciansPage({
           <h1>Músicos</h1>
           <p>Organiza las personas disponibles y los roles que pueden cubrir.</p>
         </div>
+        <Link className="secondary-button" href="#nuevo-registro">Agregar músico</Link>
       </section>
 
       <div className="directory-layout">
-        <article className="content-card">
-          <MemberForm roles={roles} />
-        </article>
         <section className="content-card directory-results" aria-labelledby="member-list-title">
           <div className="section-heading">
             <div>
@@ -108,13 +55,12 @@ export default async function MusiciansPage({
                 {estado === "archivados" ? "Músicos archivados" : "Músicos activos"}
               </h2>
             </div>
-            <span className="record-count">{members.length}</span>
           </div>
 
-          <form className="filter-bar" method="get">
+          <form className="filter-bar" action="/musicos" method="get">
             <label className="search-field">
               <span className="sr-only">Buscar músico</span>
-              <input defaultValue={q} name="q" placeholder="Buscar por nombre" />
+              <input defaultValue={q} name="q" maxLength={directorySearchMaxLength} placeholder="Buscar por nombre" />
             </label>
             <select aria-label="Estado" defaultValue={estado} name="estado">
               <option value="activos">Activos</option>
@@ -123,52 +69,53 @@ export default async function MusiciansPage({
             <button className="secondary-button" type="submit">Buscar</button>
           </form>
 
-          {loadError ? (
-            <p className="action-message action-message--error">
+          {error ? (
+            <p className="action-message action-message--error" role="alert">
               No fue posible cargar los músicos y sus roles.
             </p>
           ) : null}
-          {!loadError && roles.length === 0 ? (
+          {!error && roles.length === 0 ? (
             <p className="action-message action-message--error">
               No hay roles activos. Configura al menos uno antes de agregar músicos.
             </p>
           ) : null}
-          {!loadError && members.length === 0 ? (
+          {members.length > 0 ? (
+            <div className="record-list">
+              {members.map((member) => (
+                <article className="record-row" key={member.id}>
+                  <div className="record-avatar" aria-hidden="true">
+                    {member.name.slice(0, 2).toLocaleUpperCase("es-CO")}
+                  </div>
+                  <div className="record-row__body">
+                    <strong>{member.name}{member.nickname ? ` · ${member.nickname}` : ""}</strong>
+                    <span>{member.phone || "Sin teléfono"}</span>
+                    <small>{member.roleNames.length ? member.roleNames.join(" · ") : "Sin roles"}</small>
+                  </div>
+                  {member.is_owner_profile ? (
+                    <span className="record-badge">Propietario</span>
+                  ) : (
+                    <form action={toggleMemberArchiveAction}>
+                      <input name="memberId" type="hidden" value={member.id} />
+                      <SubmitButton className="quiet-button">
+                        {member.archived_at ? "Restaurar" : "Archivar"}
+                      </SubmitButton>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : !error && (page > 1 ? <p>No hay músicos en esta página.</p> : (
             <div className="empty-state empty-state--compact">
               <span className="empty-state__icon"><Icon name="users" size={24} /></span>
-              <h3>{q ? "No hay coincidencias" : "Aún no hay músicos"}</h3>
-              <p>{q ? "Prueba otro nombre o cambia el estado." : "El primer músico que guardes aparecerá aquí."}</p>
+              <h3>{q ? "No hay coincidencias" : estado === "archivados" ? "No hay músicos archivados" : "Aún no hay músicos activos"}</h3>
+              {q ? <p>Prueba otro nombre o cambia el estado.</p> : null}
             </div>
-          ) : (
-            <div className="record-list">
-              {members.map((member) => {
-                const memberRoles = roleNamesByMember.get(member.id) ?? [];
-                return (
-                  <article className="record-row" key={member.id}>
-                    <div className="record-avatar" aria-hidden="true">
-                      {member.name.slice(0, 2).toLocaleUpperCase("es-CO")}
-                    </div>
-                    <div className="record-row__body">
-                      <strong>{member.name}{member.nickname ? ` · ${member.nickname}` : ""}</strong>
-                      <span>{member.phone || "Sin teléfono"}</span>
-                      <small>{memberRoles.length ? memberRoles.join(" · ") : "Sin roles"}</small>
-                    </div>
-                    {member.is_owner_profile ? (
-                      <span className="record-badge">Propietario</span>
-                    ) : (
-                      <form action={toggleMemberArchiveAction}>
-                        <input name="memberId" type="hidden" value={member.id} />
-                        <button className="quiet-button" type="submit">
-                          {member.archived_at ? "Restaurar" : "Archivar"}
-                        </button>
-                      </form>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
+          ))}
+          {!error ? <DirectoryPagination path="/musicos" filters={filters} hasNextPage={hasNextPage} empty={!members.length} /> : null}
         </section>
+        <article className="content-card directory-create" id="nuevo-registro">
+          <MemberForm roles={roles} />
+        </article>
       </div>
     </div>
   );

@@ -22,26 +22,24 @@ function NavigationLink({ item }: { item: NavigationItem }) {
     <Link
       className="nav-link"
       data-active={active}
+      data-compact={Boolean(item.shortLabel)}
       href={item.href}
+      prefetch={false}
+      aria-label={item.label}
       aria-current={active ? "page" : undefined}
     >
       <Icon name={item.icon} size={20} />
-      <span>{item.label}</span>
+      <span className="nav-label-full">{item.label}</span>
+      {item.shortLabel ? <span className="nav-label-short" aria-hidden="true">{item.shortLabel}</span> : null}
     </Link>
   );
 }
 
-export function DesktopNavigation() {
+export function DesktopNavigation({ secondary = false }: { secondary?: boolean }) {
   return (
-    <nav className="desktop-navigation" aria-label="Navegación principal">
+    <nav className={`desktop-navigation${secondary ? " desktop-navigation--secondary" : ""}`} aria-label={secondary ? "Administración" : "Navegación principal"}>
       <div className="desktop-navigation__group">
-        {primaryNavigationItems.map((item) => (
-          <NavigationLink item={item} key={item.href} />
-        ))}
-      </div>
-      <span className="desktop-navigation__label">Administración</span>
-      <div className="desktop-navigation__group">
-        {secondaryNavigationItems.map((item) => (
+        {(secondary ? secondaryNavigationItems : primaryNavigationItems).map((item) => (
           <NavigationLink item={item} key={item.href} />
         ))}
       </div>
@@ -60,8 +58,9 @@ export function MobileNavigation() {
       ))}
       <Link
         className="nav-link"
-        data-active={moreActive}
+        data-active={moreActive || pathname === "/mas"}
         href="/mas"
+        prefetch={false}
         aria-current={moreActive || pathname === "/mas" ? "page" : undefined}
       >
         <Icon name="menu" size={20} />

@@ -1,50 +1,94 @@
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
-import { calculateEventBalance } from "@/features/collections/domain";
-import { remainingObligation } from "@/features/payments/domain";
-import { formatCop } from "@/features/quotes/domain";
+import { getHomeOverview } from "@/features/home/data";
+import { DailyCollectionNotice } from "@/features/home/daily-collection-notice";
+import { getBogotaDate } from "@/features/home/date";
 import { findOwnerContext } from "@/lib/auth/owner-context";
+import { formatCop, formatPaymentDate } from "@/lib/formatting";
 import { createClient } from "@/lib/supabase/server";
 
+const eventTime = new Intl.DateTimeFormat("es-CO", {
+  hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Bogota",
+});
+
+type Overview = Awaited<ReturnType<typeof getHomeOverview>>;
+
+function UpcomingEvents({ events, today }: { events: Overview["upcoming"]; today: string }) {
+  const tomorrowDate = new Date(`${today}T12:00:00Z`);
+  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+  const tomorrow = getBogotaDate(tomorrowDate);
+
+  return (
+    <article className="content-card content-card--wide">
+      <div className="section-heading">
+        <h2>Próximos eventos</h2>
+        <Link className="text-link" href="/eventos" prefetch={false}>Ver agenda <Icon name="arrow-right" size={16} /></Link>
+      </div>
+      {events.length ? <div className="record-list">{events.map((event) => {
+        const date = event.event_date === today ? "Hoy" : event.event_date === tomorrow ? "Mañana" : formatPaymentDate(event.event_date);
+        const time = event.starts_at ? eventTime.format(new Date(event.starts_at)) : "Hora por acordar";
+        const status = event.operational_status === "confirmed" ? "Confirmado" : "Pendiente";
+        return (
+          <Link className="record-row" href={`/eventos/${event.id}`} key={event.id} prefetch={false}>
+            <div className="record-avatar" aria-hidden="true">{Number(event.event_date.slice(-2))}</div>
+            <div className="record-row__body">
+              <strong>{event.occasion} · {event.client?.name ?? "Cliente"}</strong>
+              <span><time dateTime={event.starts_at ?? event.event_date}>{date} · {time}</time> · {event.venue}</span>
+              <small>{status} · {formatCop(event.agreed_price_cop)}</small>
+            </div>
+          </Link>
+        );
+      })}</div> : <div className="empty-state">
+        <span className="empty-state__icon"><Icon name="calendar" size={24} /></span>
+        <h3>Tu agenda está lista</h3>
+        <p>Agrega el primer evento o acepta una cotización para verlo aquí.</p>
+        <Link className="secondary-button" href="/eventos/nuevo" prefetch={false}>Crear evento</Link>
+      </div>}
+    </article>
+  );
+}
+
+function PendingBalances({ overview }: { overview: Overview }) {
+  const { customerPendingCop, memberPendingCop, expensePendingCop } = overview;
+  const hasPending = customerPendingCop + memberPendingCop + expensePendingCop > 0;
+  return (
+    <article className="content-card" id="pendientes">
+      <div className="section-heading"><h2>Pendientes</h2></div>
+      {!hasPending ? <div className="attention-zero"><Icon name="sparkles" size={20} /><div><strong>Todo en orden</strong><span>No hay asuntos pendientes.</span></div></div> : null}
+      <div className="pending-list" aria-label="Resumen de pendientes">
+        <div><Link className="text-link" href="/cobros" prefetch={false}>Cobros de clientes</Link><strong>{formatCop(customerPendingCop)}</strong></div>
+        <div><span>Pagos a músicos</span><strong>{formatCop(memberPendingCop)}</strong></div>
+        <div><span>Gastos pendientes</span><strong>{formatCop(expensePendingCop)}</strong></div>
+      </div>
+      <Link className="secondary-button secondary-button--full" href="/pagos" prefetch={false}><Icon name="hand-coins" size={18} /> Preparar pagos</Link>
+    </article>
+  );
+}
+
 export default async function HomePage() {
-  const ownerResult = await findOwnerContext();
-  if (!ownerResult.context) return <p>{ownerResult.error}</p>;
+  const { context, error } = await findOwnerContext();
+  if (!context) return <p>{error}</p>;
   const supabase = await createClient();
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const nextMonthDate = new Date(`${monthStart}T12:00:00Z`);
-  nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
-  const nextMonth = nextMonthDate.toISOString().slice(0, 10);
-  const [{ data: allEvents }, { data: collections }, { data: obligations }] = await Promise.all([
-    supabase.from("events").select("id,event_number,client_id,occasion,agreed_price_cop,operational_status,event_date,starts_at,venue").eq("band_id", ownerResult.context.bandId).neq("operational_status", "cancelled").order("event_date").order("starts_at"),
-    supabase.from("collections").select("event_id,amount_cop").eq("band_id", ownerResult.context.bandId),
-    supabase.from("obligations").select("id,beneficiary_type,recognized_amount_cop").eq("band_id", ownerResult.context.bandId).in("status", ["pending", "partial"]),
-  ]);
-  const obligationIds = (obligations ?? []).map((obligation) => obligation.id);
-  const { data: allocations } = obligationIds.length ? await supabase.from("payment_allocations").select("obligation_id,amount_cop").eq("band_id", ownerResult.context.bandId).in("obligation_id", obligationIds) : { data: [] };
-  const clientIds = [...new Set((allEvents ?? []).map((event) => event.client_id))];
-  const { data: clients } = clientIds.length ? await supabase.from("clients").select("id,name").in("id", clientIds) : { data: [] };
-  const clientNames = new Map((clients ?? []).map((client) => [client.id, client.name]));
-  const collectedByEvent = new Map<number, number>();
-  for (const collection of collections ?? []) collectedByEvent.set(collection.event_id, (collectedByEvent.get(collection.event_id) ?? 0) + collection.amount_cop);
-  const allocatedByObligation = new Map<number, number>();
-  for (const allocation of allocations ?? []) allocatedByObligation.set(allocation.obligation_id, (allocatedByObligation.get(allocation.obligation_id) ?? 0) + allocation.amount_cop);
-  const performedThisMonth = (allEvents ?? []).filter((event) => event.operational_status === "performed" && event.event_date >= monthStart && event.event_date < nextMonth);
-  const contractedThisMonth = performedThisMonth.reduce((sum, event) => sum + event.agreed_price_cop, 0);
-  const upcoming = (allEvents ?? []).filter((event) => event.event_date >= today && event.operational_status !== "performed").slice(0, 4);
-  const customerPending = (allEvents ?? []).filter((event) => event.event_date < today).reduce((sum, event) => sum + calculateEventBalance(event.agreed_price_cop, collectedByEvent.get(event.id) ?? 0), 0);
-  const memberPending = (obligations ?? []).filter((obligation) => obligation.beneficiary_type === "member").reduce((sum, obligation) => sum + remainingObligation(obligation.recognized_amount_cop, allocatedByObligation.get(obligation.id) ?? 0), 0);
-  const expensePending = (obligations ?? []).filter((obligation) => obligation.beneficiary_type === "provider").reduce((sum, obligation) => sum + remainingObligation(obligation.recognized_amount_cop, allocatedByObligation.get(obligation.id) ?? 0), 0);
-  const hasPending = customerPending + memberPending + expensePending > 0;
+  const today = getBogotaDate();
+  const overview = await getHomeOverview(supabase, context.bandId, today).catch(() => null);
+
   return (
     <div className="page-stack">
       <section className="home-intro"><div className="home-intro__copy"><span className="eyebrow">Centro de operación</span><h1>Tu música en escena.<br />Tus cuentas en orden.</h1><p>Controla cotizaciones, agenda y pagos desde un solo lugar.</p></div><div className="home-intro__action"><span>Siguiente paso</span><strong>Prepara una propuesta profesional para tu próximo cliente.</strong><Link className="primary-button" href="/cotizaciones/nueva"><Icon name="file" size={18} /> Nueva cotización</Link></div></section>
-      <section className="metric-grid" aria-label="Resumen del mes"><article className="metric-card"><span>Eventos este mes</span><div><strong>{performedThisMonth.length}</strong><small>realizados</small></div></article><article className="metric-card"><span>Valor contratado</span><div><strong>{formatCop(contractedThisMonth)}</strong><small>en eventos realizados</small></div></article></section>
-      <section className="dashboard-grid">
-        <article className="content-card content-card--wide"><div className="section-heading"><div><span className="eyebrow">Agenda</span><h2>Próximos eventos</h2></div><Link className="text-link" href="/eventos">Ver agenda <Icon name="arrow-right" size={16} /></Link></div>{upcoming.length ? <div className="record-list">{upcoming.map((event) => <Link className="record-row" href={`/eventos/${event.id}`} key={event.id}><div className="record-avatar">{new Date(`${event.event_date}T12:00:00`).getDate()}</div><div className="record-row__body"><strong>{event.occasion} · {clientNames.get(event.client_id) ?? "Cliente"}</strong><span>{event.event_date} · {event.venue}</span><small>{formatCop(event.agreed_price_cop)}</small></div></Link>)}</div> : <div className="empty-state"><span className="empty-state__icon"><Icon name="calendar" size={24} /></span><h3>Tu agenda está lista</h3><p>Agrega el primer evento o acepta una cotización para verlo aquí.</p><Link className="secondary-button" href="/eventos/nuevo">Crear evento</Link></div>}</article>
-        <article className="content-card" id="pendientes"><div className="section-heading"><div><span className="eyebrow">Por revisar</span><h2>Pendientes</h2></div></div>{!hasPending ? <div className="attention-zero"><Icon name="sparkles" size={20} /><div><strong>Todo en orden</strong><span>No hay asuntos pendientes.</span></div></div> : null}<div className="pending-list" aria-label="Resumen de pendientes"><div><span>Cobros de clientes</span><strong>{formatCop(customerPending)}</strong></div><div><span>Pagos a músicos</span><strong>{formatCop(memberPending)}</strong></div><div><span>Gastos pendientes</span><strong>{formatCop(expensePending)}</strong></div></div><Link className="secondary-button secondary-button--full" href="/pagos"><Icon name="hand-coins" size={17} /> Preparar pagos</Link></article>
-      </section>
+      {overview ? <>
+        {overview.performedWithBalanceCount > 0 ? (
+          <DailyCollectionNotice key={today} day={today} eventCount={overview.performedWithBalanceCount} pendingCop={overview.performedPendingCop} />
+        ) : null}
+        <section className="metric-grid" aria-label="Resumen del mes">
+          <article className="metric-card"><span>Eventos este mes</span><div><strong>{overview.eventsThisMonth}</strong><small>realizados</small></div></article>
+          <article className="metric-card"><span>Valor contratado</span><div><strong>{formatCop(overview.contractedThisMonthCop)}</strong><small>en eventos realizados</small></div></article>
+        </section>
+        <section className="dashboard-grid">
+          <UpcomingEvents events={overview.upcoming} today={today} />
+          <PendingBalances overview={overview} />
+        </section>
+      </> : <p className="action-message action-message--error" role="alert">No se pudieron cargar los datos de Inicio. Vuelve a intentarlo.</p>}
     </div>
   );
 }

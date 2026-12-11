@@ -10,7 +10,7 @@ export default function MorePage() {
       <div className="more-grid">
         {secondaryNavigationItems.map(({ href, label, icon }) => (
           <Link className="more-card" href={href} key={href}>
-            <Icon name={icon} size={22} /><span>{label}</span><small>Abrir módulo</small>
+            <Icon name={icon} size={22} /><span>{label}</span><Icon name="arrow-right" size={18} />
           </Link>
         ))}
       </div>

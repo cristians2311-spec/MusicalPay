@@ -8,11 +8,12 @@ import { createClient } from "@/lib/supabase/server";
 
 type MemberField = "name" | "nickname" | "phone" | "notes" | "roleIds";
 
-export type MemberFormState = {
-  status: "idle" | "error" | "success";
-  message: string;
-  errors?: Partial<Record<MemberField, string[]>>;
-};
+export type CreatedMember = { id: number; name: string; roleIds: number[] };
+
+export type MemberFormState =
+  | { status: "idle"; message: string; errors?: never }
+  | { status: "error"; message: string; errors?: Partial<Record<MemberField, string[]>> }
+  | { status: "success"; message: string; member: CreatedMember; errors?: never };
 
 export async function createMemberAction(
   _previousState: MemberFormState,
@@ -33,8 +34,6 @@ export async function createMemberAction(
       errors: parsed.error.flatten().fieldErrors,
     };
   }
-
-  let insertedMemberId: number | null = null;
 
   try {
     const owner = await requireOwnerContext();
@@ -65,16 +64,16 @@ export async function createMemberAction(
         phone: parsed.data.phone || null,
         notes: parsed.data.notes || null,
       })
-      .select("id")
+      .select("id,name")
       .single();
 
     if (memberError) throw memberError;
-    insertedMemberId = Number(member.id);
+    const memberId = Number(member.id);
 
     const { error: assignmentError } = await supabase.from("member_roles").insert(
       uniqueRoleIds.map((roleId) => ({
         band_id: owner.bandId,
-        member_id: insertedMemberId,
+        member_id: memberId,
         role_id: roleId,
       })),
     );
@@ -83,13 +82,13 @@ export async function createMemberAction(
       await supabase
         .from("members")
         .delete()
-        .eq("id", insertedMemberId)
+        .eq("id", memberId)
         .eq("band_id", owner.bandId);
       throw assignmentError;
     }
 
     revalidatePath("/musicos");
-    return { status: "success", message: "Músico guardado correctamente." };
+    return { status: "success", message: "Músico guardado correctamente.", member: { id: memberId, name: member.name, roleIds: uniqueRoleIds } };
   } catch (error) {
     return {
       status: "error",

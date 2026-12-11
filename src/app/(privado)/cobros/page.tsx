@@ -1,42 +1,90 @@
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
-import { calculateEventBalance } from "@/features/collections/domain";
-import { formatCop } from "@/features/quotes/domain";
+import { MovementPagination } from "@/components/ui/movement-pagination";
+import { getCollectionEvents, getCollectionHistory, getCollectionTotals } from "@/features/collections/data";
+import { buildCollectionAccounts, type CollectionAccount } from "@/features/collections/domain";
 import { findOwnerContext } from "@/lib/auth/owner-context";
+import { formatCop, formatPaymentDate } from "@/lib/formatting";
+import { parseMovementCursor, type MovementSearchParams } from "@/lib/movement-history";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function CollectionsPage({ searchParams }: { searchParams: Promise<{ creado?: string }> }) {
-  const { creado } = await searchParams;
+function CustomerCollections({ account }: { account: CollectionAccount }) {
+  return <section className="collection-customer">
+    <div className="section-heading">
+      <h3>{account.name}</h3>
+      {account.pendingCop > 0 ? <strong>{formatCop(account.pendingCop)} pendiente</strong> : <span className="status-chip status-chip--accepted">Al día</span>}
+    </div>
+    <ul className="payment-statement-list">{account.events.map((event) => <li className="payment-statement-row collection-event" key={event.id}>
+      <div className="record-row__body">
+        <Link className="text-link" href={`/eventos/${event.id}`} prefetch={false}>{event.code} · {event.occasion}</Link>
+        <small>{formatPaymentDate(event.date)} · {event.venue}</small>
+        <span className={`status-chip status-chip--${event.performed ? "accepted" : "sent"}`}>{event.performed ? "Realizado" : "Por realizar"}</span>
+      </div>
+      <dl className="payment-row-amounts">
+        <div><dt>Contratado</dt><dd>{formatCop(event.agreedCop)}</dd></div>
+        <div><dt>Recibido</dt><dd>{formatCop(event.collectedCop)}</dd></div>
+        <div><dt>Saldo</dt><dd>{formatCop(event.pendingCop)}</dd></div>
+      </dl>
+      {event.pendingCop > 0 ? <Link className="secondary-button" href={`/cobros/nuevo?evento=${event.id}`} prefetch={false} aria-label={`Registrar cobro del evento ${event.code} de ${account.name}`}>Registrar cobro</Link> : null}
+    </li>)}</ul>
+  </section>;
+}
+
+export default async function CollectionsPage({ searchParams }: {
+  searchParams: Promise<MovementSearchParams & { creado?: string; historial?: string }>;
+}) {
+  const query = await searchParams;
+  const cursor = parseMovementCursor(query);
   const ownerResult = await findOwnerContext();
   if (!ownerResult.context) return <p>{ownerResult.error}</p>;
   const supabase = await createClient();
-  const [{ data: collections, error }, { data: events }] = await Promise.all([
-    supabase.from("collections").select("id,event_id,collection_number,amount_cop,received_on,payment_method_id,reference").eq("band_id", ownerResult.context.bandId).order("received_on", { ascending: false }).order("id", { ascending: false }),
-    supabase.from("events").select("id,event_number,client_id,occasion,agreed_price_cop").eq("band_id", ownerResult.context.bandId).neq("operational_status", "cancelled"),
+  const { bandId } = ownerResult.context;
+  const [events, totals, history] = await Promise.all([
+    getCollectionEvents(supabase, bandId),
+    getCollectionTotals(supabase, bandId),
+    getCollectionHistory(supabase, bandId, cursor),
   ]);
-  const clientIds = [...new Set((events ?? []).map((event) => event.client_id))];
-  const methodIds = [...new Set((collections ?? []).map((collection) => collection.payment_method_id))];
-  const [{ data: clients }, { data: methods }] = await Promise.all([
-    clientIds.length ? supabase.from("clients").select("id,name").in("id", clientIds) : Promise.resolve({ data: [] }),
-    methodIds.length ? supabase.from("payment_methods").select("id,name").in("id", methodIds) : Promise.resolve({ data: [] }),
-  ]);
-  const clientNames = new Map((clients ?? []).map((client) => [client.id, client.name]));
-  const methodNames = new Map((methods ?? []).map((method) => [method.id, method.name]));
-  const eventMap = new Map((events ?? []).map((event) => [event.id, event]));
-  const collectedByEvent = new Map<number, number>();
-  for (const collection of collections ?? []) collectedByEvent.set(collection.event_id, (collectedByEvent.get(collection.event_id) ?? 0) + collection.amount_cop);
-  const pendingTotal = (events ?? []).reduce((total, event) => total + calculateEventBalance(event.agreed_price_cop, collectedByEvent.get(event.id) ?? 0), 0);
-  return (
-    <div className="page-stack">
-      <section className="page-heading"><div><span className="eyebrow">Ingresos</span><h1>Cobros</h1><p>Controla anticipos, pagos finales y saldos por evento.</p></div><Link className="primary-button" href="/cobros/nuevo"><Icon name="coins" size={18} />Registrar cobro</Link></section>
-      {creado ? <p className="action-message action-message--success">El cobro quedó registrado.</p> : null}
-      <article className="content-card">
-        <div className="section-heading"><div><span className="eyebrow">Resumen</span><h2>Saldo pendiente: {formatCop(pendingTotal)}</h2></div></div>
-        {error ? <p className="action-message action-message--error">No fue posible cargar los cobros.</p> : null}
-        {!error && !collections?.length ? <div className="empty-state"><span className="empty-state__icon"><Icon name="coins" size={24} /></span><h3>Aún no hay cobros</h3><p>Registra un anticipo o el pago de un evento.</p></div> : <div className="record-list">{(collections ?? []).map((collection) => { const event = eventMap.get(collection.event_id); return <article className="record-row" key={collection.id}><div className="record-avatar" aria-hidden="true">#{collection.collection_number}</div><div className="record-row__body"><strong>{formatCop(collection.amount_cop)} · {event ? clientNames.get(event.client_id) ?? "Cliente" : "Evento"}</strong><span>{event ? `EV-${String(event.event_number).padStart(4, "0")} · ${event.occasion}` : "Evento asociado"}</span><small>{collection.received_on} · {methodNames.get(collection.payment_method_id) ?? "Medio de pago"}{collection.reference ? ` · ${collection.reference}` : ""}</small></div></article>; })}</div>}
-      </article>
-    </div>
-  );
-}
+  const { pending, settled } = buildCollectionAccounts(events, totals);
+  const pendingTotal = pending.reduce((total, account) => total + account.pendingCop, 0);
 
+  return <div className="page-stack">
+    <section className="page-heading">
+      <div><span className="eyebrow">Ingresos</span><h1>Cobros</h1><p>Consulta lo que te deben por eventos realizados y por realizar.</p></div>
+      <Link className="primary-button" href="/cobros/nuevo"><Icon name="coins" size={18} />Registrar cobro</Link>
+    </section>
+    {query.creado ? <p className="action-message action-message--success" role="status">El cobro quedó registrado.</p> : null}
+    <article className="content-card">
+      <div className="section-heading"><div><span className="eyebrow">Saldo pendiente · {formatCop(pendingTotal)}</span><h2>Clientes con saldo pendiente</h2></div></div>
+      {pending.length ? pending.map((account) => <CustomerCollections key={account.id} account={account} />) : <p>No hay clientes con saldo pendiente.</p>}
+    </article>
+    <article className="content-card">
+      <details className="collection-disclosure"><summary>Clientes al día ({settled.length})</summary>
+        {settled.length ? settled.map((account) => <CustomerCollections key={account.id} account={account} />) : <p>Aún no hay clientes con todos sus eventos liquidados.</p>}
+      </details>
+    </article>
+    <article className="content-card" id="historial">
+      <details className="collection-disclosure" open={Boolean(cursor) || query.historial === "1"}>
+        <summary>Historial de cobros</summary>
+        {history.rows.length ? <div className="record-list">{history.rows.map((collection) => {
+          const event = collection.event;
+          return <article className="record-row" key={collection.id}>
+            <div className="record-avatar" aria-hidden="true">#{collection.collection_number}</div>
+            <div className="record-row__body">
+              <strong>{formatCop(collection.amount_cop)} · {event?.client?.name ?? "Cliente"}</strong>
+              <span>{event ? `EV-${String(event.event_number).padStart(4, "0")} · ${event.occasion}${event.operational_status === "cancelled" ? " · Cancelado" : ""}` : "Evento asociado"}</span>
+              <small>{formatPaymentDate(collection.received_on)} · {collection.method?.name ?? "Medio de pago"}{collection.reference ? ` · ${collection.reference}` : ""}</small>
+            </div>
+          </article>;
+        })}</div> : <p>{cursor ? "No hay cobros en esta página." : "Aún no hay cobros registrados."}</p>}
+        <MovementPagination
+          path="/cobros"
+          label="Páginas del historial de cobros"
+          older={history.older}
+          newer={history.newer}
+          reset={Boolean(cursor) && history.rows.length === 0}
+        />
+      </details>
+    </article>
+  </div>;
+}

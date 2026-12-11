@@ -59,7 +59,7 @@
 
 ## Fase 5: Control y salida
 
-- [ ] **T16. Inicio y avisos.** Mostrar próximos eventos, valor contratado, cobros,
+- [x] **T16. Inicio y avisos.** Mostrar próximos eventos, valor contratado, cobros,
   pagos y gastos pendientes; avisar una vez al día por saldos posteriores al evento.
 - [x] **T17. Estadísticas y reporte.** Filtrar por mes y generar el reporte por músico
   con cantidad de eventos y valor contratado.

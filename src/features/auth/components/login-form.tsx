@@ -1,62 +1,73 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
+import Link from "next/link";
 
-import { createClient } from "@/lib/supabase/browser";
+import { signInWithPasswordAction, type PasswordSignInState } from "@/features/auth/actions";
 
 type LoginFormProps = {
   configured: boolean;
+  resume?: boolean;
 };
 
-export function LoginForm({ configured }: LoginFormProps) {
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function signInWithGoogle() {
-    setIsPending(true);
-    setError(null);
-
-    try {
-      const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          scopes: "openid",
-          queryParams: {
-            prompt: "select_account",
-          },
-        },
-      });
-
-      if (signInError) {
-        throw signInError;
-      }
-    } catch {
-      setError("No fue posible iniciar sesión. Revisa la configuración e inténtalo otra vez.");
-      setIsPending(false);
-    }
-  }
+export function LoginForm({ configured, resume = false }: LoginFormProps) {
+  const [state, submitPassword, passwordPending] = useActionState<PasswordSignInState, FormData>(signInWithPasswordAction, {
+    status: "idle",
+    message: "",
+  });
+  const [email, setEmail] = useState("");
 
   return (
     <div className="login-actions">
-      <button
-        className="google-button"
-        type="button"
-        onClick={signInWithGoogle}
-        disabled={!configured || isPending}
-      >
-        <span className="google-mark" aria-hidden="true">G</span>
-        {isPending ? "Abriendo Google…" : "Continuar con Google"}
-      </button>
+      <form action={submitPassword} className="login-credentials" aria-busy={passwordPending}>
+        {resume && <input type="hidden" name="resume" value="1" />}
+        <div className="field-group">
+          <label className="field-label" htmlFor="login-email">Correo electrónico</label>
+          <input
+            className="text-field"
+            id="login-email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
+        <div className="field-group">
+          <label className="field-label" htmlFor="login-password">Contraseña</label>
+          <input
+            className="text-field"
+            id="login-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            maxLength={4096}
+            required
+          />
+        </div>
+        {!resume && <label className="field-label"><input type="checkbox" name="remember" /> Recordar este dispositivo</label>}
+        {state.status === "error" ? <p className="form-error" role="alert">{state.message}</p> : null}
+        <button
+          className="primary-button primary-button--full"
+          type="submit"
+          aria-busy={passwordPending}
+          disabled={!configured || passwordPending}
+        >
+          {passwordPending ? "Ingresando…" : resume ? "Desbloquear con contraseña" : "Entrar"}
+        </button>
+      </form>
+      <Link href="/recuperar-contrasena" className="text-link">Olvidé mi contraseña</Link>
       {configured ? (
         <p className="login-hint">Solo la cuenta autorizada puede entrar.</p>
       ) : (
         <p className="form-message" role="status">
-          Completa las variables de Supabase en <code>.env.local</code> para habilitar el acceso.
+          El acceso todavía no está configurado en este despliegue.
         </p>
       )}
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
     </div>
   );
 }

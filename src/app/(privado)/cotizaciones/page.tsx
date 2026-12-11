@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { ModulePlaceholder } from "@/components/ui/module-placeholder";
 import { formatCop } from "@/features/quotes/domain";
+import { getQuoteListPage, getQuotePageNumber } from "@/features/quotes/list-data";
 import { findOwnerContext } from "@/lib/auth/owner-context";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,39 +15,17 @@ const statusLabels: Record<string, string> = {
   expired: "Vencida",
   cancelled: "Cancelada",
 };
+const eventDay = new Intl.DateTimeFormat("es-CO", { day: "2-digit" });
+const eventMonth = new Intl.DateTimeFormat("es-CO", { month: "short" });
 
-export default async function QuotesPage({ searchParams }: { searchParams: Promise<{ creada?: string }> }) {
-  const { creada } = await searchParams;
+export default async function QuotesPage({ searchParams }: { searchParams: Promise<{ creada?: string; pagina?: string | string[] }> }) {
+  const { creada, pagina } = await searchParams;
+  const page = getQuotePageNumber(pagina);
   const ownerResult = await findOwnerContext();
   if (!ownerResult.context) return <ModulePlaceholder eyebrow="Ventas" title="Cotizaciones" description={ownerResult.error} action="Configurar" href="/configuracion" />;
 
   const supabase = await createClient();
-  const { data: quotes, error } = await supabase
-    .from("quotes")
-    .select("id,client_id,status,current_revision_number,created_at")
-    .eq("band_id", ownerResult.context.bandId)
-    .order("created_at", { ascending: false });
-
-  const quoteRows = quotes ?? [];
-  const clientIds = [...new Set(quoteRows.map((quote) => quote.client_id))];
-  const quoteIds = quoteRows.map((quote) => quote.id);
-  const [{ data: clients }, { data: revisions }] = await Promise.all([
-    clientIds.length ? supabase.from("clients").select("id,name").in("id", clientIds) : Promise.resolve({ data: [] }),
-    quoteIds.length ? supabase.from("quote_revisions").select("id,quote_id,revision_number,event_date,venue,occasion").in("quote_id", quoteIds) : Promise.resolve({ data: [] }),
-  ]);
-  const revisionIds = (revisions ?? []).map((revision) => revision.id);
-  const { data: options } = revisionIds.length
-    ? await supabase.from("quote_options").select("revision_id,price_cop,name").in("revision_id", revisionIds).order("option_number")
-    : { data: [] };
-  const clientNames = new Map((clients ?? []).map((client) => [client.id, client.name]));
-  const revisionNumbers = new Map(quoteRows.map((quote) => [quote.id, quote.current_revision_number]));
-  const currentRevisions = new Map((revisions ?? []).filter((revision) => revision.revision_number === revisionNumbers.get(revision.quote_id)).map((revision) => [revision.quote_id, revision]));
-  const optionsByRevision = new Map<number, { price_cop: number; name: string }[]>();
-  for (const option of options ?? []) {
-    const list = optionsByRevision.get(Number(option.revision_id)) ?? [];
-    list.push({ price_cop: Number(option.price_cop), name: option.name });
-    optionsByRevision.set(Number(option.revision_id), list);
-  }
+  const list = await getQuoteListPage(supabase, ownerResult.context.bandId, page);
 
   return (
     <div className="page-stack">
@@ -56,26 +35,35 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
       </section>
       {creada ? <p className="action-message action-message--success">El borrador quedó guardado. Puedes revisarlo antes de emitirlo.</p> : null}
       <article className="content-card">
-        <div className="section-heading"><div><span className="eyebrow">Historial</span><h2>{quoteRows.length} {quoteRows.length === 1 ? "cotización" : "cotizaciones"}</h2></div></div>
-        {error ? <p className="action-message action-message--error">No fue posible cargar las cotizaciones.</p> : null}
-        {!error && quoteRows.length === 0 ? (
-          <div className="empty-state"><span className="empty-state__icon"><Icon name="file" size={24} /></span><h2>Aún no hay cotizaciones</h2><p>Crea la primera propuesta con una o varias opciones para tu cliente.</p><Link className="secondary-button" href="/cotizaciones/nueva">Crear borrador</Link></div>
-        ) : (
+        <div className="section-heading"><h2>Historial de cotizaciones</h2></div>
+        {list.error ? <p className="action-message action-message--error" role="alert">No fue posible cargar las cotizaciones. Recarga la página para volver a intentarlo.</p> : list.rows.length ? (
           <div className="quote-list">
-            {quoteRows.map((quote) => {
-              const revision = currentRevisions.get(quote.id);
-              const revisionOptions = revision ? optionsByRevision.get(Number(revision.id)) ?? [] : [];
-              const lowestPrice = revisionOptions.length ? Math.min(...revisionOptions.map((option) => option.price_cop)) : null;
+            {list.rows.map((quote) => {
+              const date = quote.eventDate ? new Date(`${quote.eventDate}T12:00:00`) : null;
               return (
                 <article className="quote-row" key={quote.id}>
-                  <div className="quote-row__date"><strong>{revision ? new Intl.DateTimeFormat("es-CO", { day: "2-digit" }).format(new Date(`${revision.event_date}T12:00:00`)) : "—"}</strong><span>{revision ? new Intl.DateTimeFormat("es-CO", { month: "short" }).format(new Date(`${revision.event_date}T12:00:00`)).replace(".", "") : ""}</span></div>
-                  <div className="quote-row__body"><div><strong>{clientNames.get(quote.client_id) ?? "Cliente"}</strong><span className={`status-chip status-chip--${quote.status}`}>{statusLabels[quote.status] ?? quote.status}</span></div><span>{revision?.occasion ?? "Sin ocasión"} · {revision?.venue ?? "Sin lugar"}</span><small>{revisionOptions.length} {revisionOptions.length === 1 ? "opción" : "opciones"}{lowestPrice !== null ? ` · Desde ${formatCop(lowestPrice)}` : ""}</small></div>
-                  <Link className="text-link" href={`/cotizaciones/${quote.id}`}>Ver <Icon name="arrow-right" size={16} /></Link>
+                  <div className="quote-row__date"><strong>{date ? eventDay.format(date) : "—"}</strong><span>{date ? eventMonth.format(date).replace(".", "") : ""}</span></div>
+                  <div className="quote-row__body">
+                    <div><strong>{quote.clientName}</strong><span className={`status-chip status-chip--${quote.status}`}>{statusLabels[quote.status] ?? quote.status}</span></div>
+                    <span>{quote.occasion ?? "Sin ocasión"} · {quote.venue ?? "Sin lugar"}</span>
+                    <small>{quote.optionCount} {quote.optionCount === 1 ? "opción" : "opciones"}{quote.lowestPrice !== null ? ` · Desde ${formatCop(quote.lowestPrice)}` : ""}</small>
+                  </div>
+                  <Link className="text-link" href={`/cotizaciones/${quote.id}`} prefetch={false}>Ver <Icon name="arrow-right" size={16} /></Link>
                 </article>
               );
             })}
           </div>
-        )}
+        ) : page === 1 ? (
+          <div className="empty-state"><span className="empty-state__icon"><Icon name="file" size={24} /></span><h2>Aún no hay cotizaciones</h2><p>Crea la primera propuesta con una o varias opciones para tu cliente.</p><Link className="secondary-button" href="/cotizaciones/nueva">Crear borrador</Link></div>
+        ) : <p>No hay cotizaciones en esta página.</p>}
+        {!list.error && (page > 1 || list.hasNextPage) ? (
+          <nav className="quote-revision-links" aria-label="Páginas de cotizaciones">
+            {page > 2 && !list.rows.length ? <Link className="text-link" href="/cotizaciones" prefetch={false}>Primera página</Link> : null}
+            {page > 1 ? <Link className="text-link" href={page === 2 ? "/cotizaciones" : `/cotizaciones?pagina=${page - 1}`} prefetch={false}>Página anterior</Link> : null}
+            <span>Página {page}</span>
+            {list.hasNextPage ? <Link className="text-link" href={`/cotizaciones?pagina=${page + 1}`} prefetch={false}>Página siguiente</Link> : null}
+          </nav>
+        ) : null}
       </article>
     </div>
   );

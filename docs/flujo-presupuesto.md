@@ -17,6 +17,16 @@ Flujo autorizado por el propietario el 4 de noviembre de 2026.
 
 Cuatro pasos: formato y costos, precio y viabilidad, datos para el documento, revisión. Mantener la identidad marfil, grafito y cobre. En móvil, filas apiladas, controles de 44 px y resumen de costos visible. Las advertencias incluyen texto, además de color. Volver a un paso conserva los valores.
 
+### Simplificación del 6 de noviembre de 2026
+
+- La cotización ya no pide nombre de propuesta, servicio incluido, tipo de evento, dirección, condiciones ni notas privadas. Las alternativas reciben nombres automáticos; las nuevas presentaciones usan «Presentación musical». Al editar se conservan los valores históricos de esos campos.
+- Cada gasto del presupuesto pide categoría y costo. Su descripción se toma de la categoría; las descripciones anteriores se conservan si no se cambia la categoría. La generación del PDF no cambia.
+- El evento permite confirmar los gastos trasladados desde la cotización, sin un formulario para agregar gastos nuevos. La confirmación pide solo categoría y valor pagado y actualiza el gasto existente. Usa la fecha del evento y «Sin especificar» como destinatario, sin inventar un proveedor.
+- El cierre del evento tiene un bloque propio con el botón «Marcar evento como realizado». La cancelación conserva su motivo y devolución, dentro de un desplegable separado.
+- Todos los campos monetarios muestran puntos de miles mientras se escriben y admiten teclado numérico. Los cálculos y formularios enviados al servidor siguen usando pesos enteros sin puntos. Las tandas, minutos y vigencia conservan sus controles numéricos.
+
+Verificación: 53 pruebas unitarias, TypeScript, ESLint, build de producción y prueba local de presupuesto con RLS aprobados. Navegador en 320, 390 y 1440 px: cotización hasta revisión, reconocimiento de pérdida, categorías como descripción, edición de importes, cobros y acciones del evento sin desbordamiento horizontal. Los datos de las pruebas del navegador no se guardaron en Supabase; el formulario simplificado de confirmación de gastos se comprobó mediante renderizado y validación del contrato existente.
+
 ## Verificación del 4 de noviembre de 2026
 
 - 40 pruebas unitarias en 12 archivos; lint y compilación de producción aprobados.
