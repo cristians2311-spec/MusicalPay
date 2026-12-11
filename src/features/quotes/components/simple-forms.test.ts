@@ -14,7 +14,7 @@ import { BudgetEditor, type DraftBudgetOption } from "./budget-editor";
 import { ExpenseForm } from "@/features/expenses/components/expense-form";
 
 const data = { clients: [{ id: 1, name: "Cliente", phone: null }], roles: [{ id: 1, name: "Acordeón" }], members: [], formats: [], categories: [{ id: 1, name: "Sonido" }] };
-const option: DraftBudgetOption = { name: "Propuesta principal", people: [{ label: "", roleIds: [1], costCop: "130000" }], expenses: [{ categoryId: 1, description: "Sonido", amountCop: "150000" }], priceCop: "300000", durationTandas: 1, breakMinutes: 0, requiredAdvanceCop: "", customerConditions: "", lossAcknowledged: false };
+const option: DraftBudgetOption = { name: "Propuesta principal", people: [{ label: "", roleIds: [1], costCop: "130000" }], expenses: [{ categoryId: 1, description: "Sonido", amountCop: "150000" }], priceCop: "300000", durationTandas: "1", breakMinutes: "", requiredAdvanceCop: "", customerConditions: "", lossAcknowledged: false };
 
 function hiddenValues(html: string) {
   const values = [...html.matchAll(/<input\b[^>]*>/g)].flatMap(([tag]) => {
@@ -31,6 +31,7 @@ describe("formularios simplificados", () => {
     const html = renderToStaticMarkup(createElement(QuoteForm, { data }));
     expect(html).not.toContain("Nombre de la propuesta");
     const payload = JSON.parse(hiddenValues(html).payload);
+    expect(payload.options[0]).toMatchObject({ durationTandas: "1", breakMinutes: "" });
     expect(budgetQuoteSchema.safeParse({ ...payload, clientId: 1, eventDate: "2027-01-20", venue: "Salón principal", options: [option] }).success).toBe(true);
     const budget = renderToStaticMarkup(createElement(BudgetEditor, { data, option, onChange: () => {}, onRegisterMember: () => {} }));
     expect(budget).not.toContain("Servicio incluido");
@@ -55,9 +56,10 @@ describe("formularios simplificados", () => {
   });
 
   it("conserva los datos históricos de los campos retirados al editar una cotización", () => {
-    const initial = budgetQuoteSchema.parse({ clientId: 1, eventDate: "2027-01-20", startTime: "20:00", venue: "Salón", address: "Entrada lateral", occasion: "Cumpleaños", validityDays: 7, generalConditions: "Condiciones acordadas", internalNotes: "Nota privada anterior", options: [{ ...option, name: "Formato anterior", customerConditions: "Condiciones particulares" }] });
+    const initial = budgetQuoteSchema.parse({ clientId: 1, eventDate: "2027-01-20", startTime: "20:00", venue: "Salón", address: "Entrada lateral", occasion: "Cumpleaños", validityDays: 7, generalConditions: "Condiciones acordadas", internalNotes: "Nota privada anterior", options: [{ ...option, name: "Formato anterior", durationTandas: 1.5, breakMinutes: 20, customerConditions: "Condiciones particulares" }] });
     const html = renderToStaticMarkup(createElement(QuoteForm, { data, initial }));
     const payload = JSON.parse(hiddenValues(html).payload);
+    expect(payload.options[0]).toMatchObject({ durationTandas: "1.5", breakMinutes: "20" });
     expect(budgetQuoteSchema.parse(payload)).toEqual(initial);
   });
 });

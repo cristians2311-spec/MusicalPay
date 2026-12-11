@@ -16,7 +16,7 @@ const steps = ["Formato y costos", "Precio y viabilidad", "Datos del documento",
 const emptyFields = { clientId: "", eventDate: "", startTime: "", venue: "", address: "", occasion: "Presentación musical", validityDays: "7", generalConditions: "", internalNotes: "" };
 
 export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: BudgetQuote }) {
-  const createOption = (): DraftBudgetOption => ({ name: "Propuesta principal", priceCop: "", durationTandas: 1, breakMinutes: 0, requiredAdvanceCop: "", customerConditions: "", lossAcknowledged: false, expenses: [], people: data.roles.filter((role) => ["Acordeón", "Voz", "Caja", "Guacharaca", "Bajo", "Guitarra"].includes(role.name)).map((role) => ({ label: "", roleIds: [role.id], costCop: "" })) });
+  const createOption = (): DraftBudgetOption => ({ name: "Propuesta principal", priceCop: "", durationTandas: "1", breakMinutes: "", requiredAdvanceCop: "", customerConditions: "", lossAcknowledged: false, expenses: [], people: data.roles.filter((role) => ["Acordeón", "Voz", "Caja", "Guacharaca", "Bajo", "Guitarra"].includes(role.name)).map((role) => ({ label: "", roleIds: [role.id], costCop: "" })) });
   const [step, setStep] = useState(0);
   const [options, setOptions] = useState<DraftBudgetOption[]>(() => {
     if (initial) return initial.options.map(toDraftOption);
@@ -53,9 +53,9 @@ export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: Bu
 
   function next() {
     setError("");
-    const invalidAmount = form.current?.querySelector<HTMLInputElement>('input[inputmode="numeric"]:invalid');
-    if (invalidAmount) {
-      invalidAmount.reportValidity();
+    const invalidInput = form.current?.querySelector<HTMLInputElement>('input[inputmode="numeric"]:invalid, input[type="number"]:invalid');
+    if (invalidInput) {
+      invalidInput.reportValidity();
       return;
     }
     if (step < 2) {
@@ -86,8 +86,8 @@ export function QuoteForm({ data, initial }: { data: QuoteFormData; initial?: Bu
           <h3>{option.name}</h3><BudgetSummary option={option} showResult={option.priceCop !== ""} />
           <div className="form-grid form-grid--two">
             <label className="field-group"><span className="field-label">Precio final al cliente (COP)</span><MoneyInput className="text-field budget-price-input" value={option.priceCop} onValueChange={(priceCop) => changeOption(index, { ...option, priceCop, lossAcknowledged: false })} /><small>{option.priceCop !== "" ? formatCop(option.priceCop) : "Escribe el valor que quieres cobrar"}</small></label>
-            <label className="field-group"><span className="field-label">Tandas</span><input className="text-field" type="number" min="0.5" max="12" step="0.5" value={option.durationTandas} onChange={(event) => changeOption(index, { ...option, durationTandas: Number(event.target.value) })} /><small>1 tanda = 1 hora. Los pagos no se multiplican.</small></label>
-            <label className="field-group"><span className="field-label">Descanso (minutos)</span><input className="text-field" type="number" min="0" max="360" step="1" value={option.breakMinutes} onChange={(event) => changeOption(index, { ...option, breakMinutes: Number(event.target.value) })} /></label>
+            <label className="field-group"><span className="field-label">Tandas</span><input className="text-field" type="number" inputMode="decimal" min="0.5" max="12" step="0.5" required value={option.durationTandas} onChange={(event) => changeOption(index, { ...option, durationTandas: event.target.value })} /><small>1 tanda = 1 hora. Los pagos no se multiplican.</small></label>
+            <label className="field-group"><span className="field-label">Descanso (minutos, opcional)</span><input className="text-field" type="number" inputMode="numeric" min="0" max="360" step="1" value={option.breakMinutes} onChange={(event) => changeOption(index, { ...option, breakMinutes: event.target.value })} /></label>
             <label className="field-group"><span className="field-label">Anticipo solicitado (opcional)</span><MoneyInput className="text-field" value={option.requiredAdvanceCop} onValueChange={(requiredAdvanceCop) => changeOption(index, { ...option, requiredAdvanceCop })} /></label>
           </div>
           {option.priceCop !== "" && calculateQuoteBudget(option).profitCop < 0 ? <label className="checkbox-row budget-loss-confirm"><input type="checkbox" checked={option.lossAcknowledged} onChange={(event) => changeOption(index, { ...option, lossAcknowledged: event.target.checked })} /><span>Reconozco que esta propuesta no cubre los costos y quiero continuar de todas formas.</span></label> : null}

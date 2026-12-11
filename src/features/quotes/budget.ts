@@ -49,7 +49,7 @@ export function calculateQuoteBudget(option: {
   priceCop: number | string;
   people: { costCop: number | string; roleIds?: number[] }[];
   expenses: { amountCop: number | string }[];
-  durationTandas?: number;
+  durationTandas?: number | string;
 }) {
   const peopleCostCop = option.people.reduce((total, person) => total + Number(person.costCop || 0), 0);
   const expensesCostCop = option.expenses.reduce((total, expense) => total + Number(expense.amountCop || 0), 0);

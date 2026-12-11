@@ -7,15 +7,24 @@ import { saveQuoteFormatAction } from "../budget-actions";
 import type { QuoteFormData } from "../form-data";
 import { BudgetSummary } from "./budget-summary";
 
-export type DraftBudgetOption = Omit<BudgetOption, "people" | "expenses" | "priceCop" | "requiredAdvanceCop"> & {
+export type DraftBudgetOption = Omit<BudgetOption, "people" | "expenses" | "priceCop" | "requiredAdvanceCop" | "durationTandas" | "breakMinutes"> & {
   priceCop: string;
   requiredAdvanceCop: string | number;
+  durationTandas: string;
+  breakMinutes: string;
   people: (Omit<BudgetOption["people"][number], "costCop"> & { costCop: string })[];
   expenses: (Omit<BudgetOption["expenses"][number], "amountCop"> & { amountCop: string })[];
 };
 
 export function toDraftOption(option: BudgetOption): DraftBudgetOption {
-  return { ...option, priceCop: String(option.priceCop), people: option.people.map((person) => ({ ...person, costCop: String(person.costCop) })), expenses: option.expenses.map((expense) => ({ ...expense, amountCop: String(expense.amountCop) })) };
+  return {
+    ...option,
+    priceCop: String(option.priceCop),
+    durationTandas: String(option.durationTandas),
+    breakMinutes: option.breakMinutes === 0 ? "" : String(option.breakMinutes),
+    people: option.people.map((person) => ({ ...person, costCop: String(person.costCop) })),
+    expenses: option.expenses.map((expense) => ({ ...expense, amountCop: String(expense.amountCop) })),
+  };
 }
 
 export function BudgetEditor({ option, onChange, data, onRegisterMember }: {
