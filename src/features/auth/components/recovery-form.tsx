@@ -22,12 +22,11 @@ export function RecoveryForm() {
       </div>
       <div className="field-group">
         <label className="field-label" htmlFor="new-password">Nueva contraseña</label>
-        <input id="new-password" className="text-field" name="password" type="password" autoComplete="new-password" minLength={15} maxLength={72} required />
-        <small>Usa al menos 15 caracteres.</small>
+        <input id="new-password" className="text-field" name="password" type="password" autoComplete="new-password" required />
       </div>
       <div className="field-group">
         <label className="field-label" htmlFor="confirm-password">Confirma la contraseña</label>
-        <input id="confirm-password" className="text-field" name="confirmation" type="password" autoComplete="new-password" minLength={15} maxLength={72} required />
+        <input id="confirm-password" className="text-field" name="confirmation" type="password" autoComplete="new-password" required />
       </div>
       {state.status === "error" && <p className="form-error" role="alert">{state.message}</p>}
       <button className="primary-button primary-button--full" type="submit" disabled={pending} aria-busy={pending}>

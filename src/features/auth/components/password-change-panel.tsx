@@ -18,12 +18,11 @@ export function PasswordChangePanel() {
         </div>
         <div className="field-group">
           <label className="field-label" htmlFor="change-new-password">Nueva contraseña</label>
-          <input id="change-new-password" className="text-field" name="password" type="password" autoComplete="new-password" minLength={15} maxLength={72} aria-describedby="change-password-requirements" required />
-          <small id="change-password-requirements">Usa al menos 15 caracteres.</small>
+          <input id="change-new-password" className="text-field" name="password" type="password" autoComplete="new-password" required />
         </div>
         <div className="field-group">
           <label className="field-label" htmlFor="change-confirm-password">Confirma la nueva contraseña</label>
-          <input id="change-confirm-password" className="text-field" name="confirmation" type="password" autoComplete="new-password" minLength={15} maxLength={72} required />
+          <input id="change-confirm-password" className="text-field" name="confirmation" type="password" autoComplete="new-password" required />
         </div>
         {state.status === "error" && <p className="form-error" role="alert">{state.message}</p>}
         <p>Después del cambio, vuelve a iniciar sesión con tu nueva contraseña.</p>
