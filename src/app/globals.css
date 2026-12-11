@@ -351,6 +351,19 @@ details[open] > summary { margin-bottom: 12px; }
     --mobile-bottom-inset: max(64px, env(safe-area-inset-bottom, 0px));
     scroll-padding-bottom: calc(100px + var(--mobile-bottom-inset));
   }
+  :root:has(> body > iframe#nl-badge-frame:not([hidden])) .mobile-navigation {
+    inset: auto 0 0;
+    padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(6px + var(--mobile-bottom-inset));
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -6px 24px rgb(24 30 24 / 12%);
+  }
+  :root:has(> body > iframe#nl-badge-frame:not([hidden])) .mobile-navigation::after {
+    position: absolute;
+    inset: auto 12px var(--mobile-bottom-inset);
+    border-top: 1px solid rgb(255 255 255 / 14%);
+    content: "";
+  }
 }
 @media (max-width: 359px) {
   .mobile-navigation .nav-link[data-compact="true"] .nav-label-full { display: none; }
