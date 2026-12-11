@@ -27,7 +27,7 @@ import { changePasswordAction } from "./password-change-action";
 
 const initial = { status: "idle", message: "" } as const;
 const currentPassword = "Contraseña inicial de prueba";
-const newPassword = "Contraseña distinta de prueba";
+const newPassword = "frutaluna";
 
 function passwordForm(overrides: Record<string, string> = {}) {
   const form = new FormData();
@@ -77,9 +77,11 @@ describe("cambio de contraseña en Seguridad", () => {
     expect(mocks.setCookie).toHaveBeenCalledWith("musicalpay-session", "", expect.objectContaining({ maxAge: 0 }));
   });
 
-  it("conserva la sesión del navegador si Supabase rechaza la contraseña nueva", async () => {
-    mocks.updateUser.mockResolvedValueOnce({ error: { code: "weak_password", status: 422 } });
-    await expect(changePasswordAction(initial, passwordForm())).resolves.toMatchObject({ status: "error" });
+  it("informa el mínimo de Supabase si el proveedor rechaza la contraseña nueva", async () => {
+    mocks.updateUser.mockResolvedValueOnce({ error: { code: "weak_password", message: "Password should be at least 6 characters.", status: 422 } });
+    await expect(changePasswordAction(initial, passwordForm({ password: "luna", confirmation: "luna" })))
+      .resolves.toEqual({ status: "error", message: "Supabase requiere al menos 6 caracteres." });
+    expect(mocks.updateUser).toHaveBeenCalledExactlyOnceWith({ current_password: currentPassword, password: "luna" });
     expect(mocks.signOutVerification).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
     expect(mocks.setCookie).not.toHaveBeenCalled();
   });

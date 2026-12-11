@@ -37,7 +37,7 @@ const initial = { status: "idle", message: "" } as const;
 const email = "owner@example.com";
 const ownerId = "owner-id";
 const code = "ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234";
-const password = "Contraseña ficticia de prueba";
+const password = "ensayomusical";
 
 function recoveryForm(overrides: Record<string, string> = {}) {
   const form = new FormData();

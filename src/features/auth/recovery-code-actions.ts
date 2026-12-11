@@ -9,7 +9,7 @@ import { getAuthorizedOwnerEmail } from "@/lib/server-env";
 import { createClient } from "@/lib/supabase/server";
 import { createIsolatedAuthClient } from "./isolated-auth-client";
 import { createRecoveryCodesAdmin, generateRecoveryCodes, hashRecoveryCode } from "./recovery-codes";
-import { readNewPassword, recoveryEmailSchema } from "./recovery";
+import { passwordPolicyMessage, readNewPassword, recoveryEmailSchema } from "./recovery";
 
 export type GenerateRecoveryCodesResult = { codes: string[] } | { error: string };
 export type RecoveryState = { status: "idle" | "error"; message: string };
@@ -102,7 +102,7 @@ export async function recoverWithCodeAction(_state: RecoveryState, form: FormDat
       // Keep the codes only if Supabase explicitly rejected the password change.
       consumed = updateError.name === "AuthRetryableFetchError" || !updateError.status || updateError.status >= 500;
       logOperationalFailure("recovery_codes", "update_password");
-      return consumed ? serviceError : { status: "error", message: "Supabase rechazó la contraseña. Prueba con otra contraseña nueva." };
+      return consumed ? serviceError : { status: "error", message: passwordPolicyMessage(updateError) ?? "Supabase rechazó la contraseña. Prueba con otra contraseña nueva." };
     }
 
     logRecoveryCodeEvent("redeemed");

@@ -8,7 +8,7 @@ import { logOperationalFailure } from "@/lib/operational-log";
 import { getAuthorizedOwnerEmail } from "@/lib/server-env";
 import { createClient } from "@/lib/supabase/server";
 import { createIsolatedAuthClient } from "./isolated-auth-client";
-import { readNewPassword } from "./recovery";
+import { passwordPolicyMessage, readNewPassword } from "./recovery";
 
 export type PasswordChangeState = { status: "idle" | "error"; message: string };
 
@@ -45,9 +45,9 @@ export async function changePasswordAction(_previous: PasswordChangeState, formD
 
     const { error } = await verification.auth.updateUser({ current_password: currentPassword, password: credentials.password });
     if (error?.status === 429) return { status: "error", message: tooManyAttempts };
-    if (error?.code === "same_password") return { status: "error", message: "Elige una contraseña distinta de la actual." };
-    if (error?.code === "weak_password") return { status: "error", message: "Elige una contraseña nueva más segura." };
     if (error) {
+      const message = passwordPolicyMessage(error);
+      if (message) return { status: "error", message };
       logOperationalFailure("password_change", "update_password");
       return { status: "error", message: unavailable };
     }
